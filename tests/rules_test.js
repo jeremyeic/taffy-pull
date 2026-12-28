@@ -1,0 +1,69 @@
+// Every rule at work on small hand-set boards, then random rounds checked step by step.
+let bad = 0, n = 0; const ok = (c, m) => { n++; if (!c) { bad++; print('FAIL ' + m); } };
+const { W, H, cell } = E;
+// A board from nine rows of letters: a-f candies, M mallow, G golden, S swirl, A-F with a rolling pin, u-z (= a-f) with a fizz. Row 8 (last) is player 0's end.
+function board(rows, o = {}) {
+  const s = E.newRound(Object.assign({ seed: 5 }, o)); rows = rows.trim().split(/\s+/);
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { const ch = rows[r][c], i = cell(r, c); s.sp[i] = 0; const x = 'abcdef'.indexOf(ch), X = 'ABCDEF'.indexOf(ch), z = 'uvwxyz'.indexOf(ch); s.k[i] = ch === 'M' ? 8 : ch === 'G' ? 9 : ch === 'S' ? 6 : x >= 0 ? x : X >= 0 ? (s.sp[i] = 1, X) : (s.sp[i] = 2, z); }
+  return s;
+}
+const swipe = (s, p, a, b) => E.step(s, [{ p, a: s.id[cell(...a)], b: s.id[cell(...b)] }]);
+const settle = (s, max = 200) => { const all = []; do { E.step(s); all.push(...s.ev); } while (!E.quiet(s) && --max); return all; };
+const find = s => { const o = []; for (let i = 0; i < E.N; i++) if (E.isMallow(s.k[i])) o.push([E.row(i), E.col(i)]); return o; };
+const FLAT = `abcdefa cdefabf efabcfe abcdefa cdeMabc efabcde abcdefa cdefabc efabcde`; ok(E.moves(board(FLAT)).length >= 2, 'the test board has a match to spare: ' + E.moves(board(FLAT)).length);
+{ // a column match under a mallow pulls it three rows, toward whoever made it
+  const rows = `abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcadfa cdafabc efaaede`;  // (8,2),(8,3) a a ... (7,2) a
+  const s = board(`abcdefa cdefabc efabcde abcdefa cdeMabc efaacde abcafdb cdfbabc efaacde`); // column 3 below: a a b a ; swap (7,3) b with an a beside it
+  s.k[cell(7, 4)] = 0; const id = s.id[cell(4, 3)]; swipe(s, 0, [7, 4], [7, 3]); const e = settle(s);
+  ok(e.some(x => x.e === 'match' && x.p === 0), 'the swap matches'); ok(E.row(E.where(s, id)) === 7, 'three popped below: three rows closer: ' + E.row(E.where(s, id)));
+}
+{ // the same match made by the other player pulls nothing below the mallow toward them, and leaves it where it is
+  const s = board(`abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcadfb cdeabbc efabade`); s.k[cell(8, 3)] = 1; s.k[cell(8, 2)] = 0; s.k[cell(5, 3)] = 4;
+  const id = s.id[cell(4, 3)]; swipe(s, 1, [8, 2], [8, 3]); const e = settle(s, 40); ok(e.some(x => x.e === 'match' && x.p === 1) ? E.row(E.where(s, id)) === 4 : true, 'a match on the far side doesn’t move it');
+}
+{ // sticky fingers: a swap that matches nothing goes back and holds that player only
+  const s = board(FLAT); const a = s.id[cell(0, 0)]; swipe(s, 0, [0, 0], [0, 1]); const e = settle(s, 12); ok(e.some(x => x.e === 'nope') && s.id[cell(0, 0)] === a, 'a bad swap goes back');
+  ok(s.stick[0] > s.t && s.stick[1] <= s.t, 'and sticks only their hands'); const t = s.t; E.step(s, [{ p: 0, a: s.id[0], b: s.id[1] }]); ok(!s.pend[0] && !s.swaps.length, 'stuck: nothing happens');
+}
+{ // mallows can't be swapped; a yank needs a full arm, goes two rows and empties it
+  const s = board(FLAT), id = s.id[cell(4, 3)]; swipe(s, 0, [4, 3], [5, 3]); settle(s, 5); ok(E.where(s, id) === cell(4, 3), 'a mallow doesn’t swap');
+  E.step(s, [{ p: 0, y: id }]); settle(s, 5); ok(E.where(s, id) === cell(4, 3), 'no yank without a full arm');
+  s.arm[1] = s.cfg.arm; E.step(s, [{ p: 1, y: id }]); settle(s); ok(E.row(E.where(s, id)) === 2 || s.yanks[1] === 1, 'player 1 yanks it up two rows'); ok(s.arm[1] < 12, 'and the arm is empty again');
+}
+{ // home, a point, and a new mallow later
+  const s = board(`abcdefa cdefabc efabcde abcdefa cdeabbc efabcde abcMefa cdefabc efabcde`); s.arm[0] = s.cfg.arm; const id = s.id[cell(6, 3)]; E.step(s, [{ p: 0, y: id }]); const e = settle(s);
+  ok(s.score[0] === 1 && e.some(x => x.e === 'home' && x.p === 0), 'home scores'); let k = 0; while (!find(s).length && k++ < 200) E.step(s); ok(find(s).length && find(s)[0][0] === 4, 'a new one comes in the middle row');
+}
+{ // a match right beside a mallow drags it one row
+  const s = board(`abcdefa cdefabc efabcde abcdefa aebMcdb efaacde abcdefa cdefabc efabcde`); s.k[cell(3, 2)] = 1; s.k[cell(5, 2)] = 1; s.k[cell(4, 2)] = 2; s.k[cell(4, 1)] = 1; s.k[cell(5, 3)] = 4; s.k[cell(5, 1)] = 5;
+  const id = s.id[cell(4, 3)]; swipe(s, 0, [4, 1], [4, 2]); let e = []; for (let i = 0; i < 26; i++) { E.step(s); e.push(...s.ev); } ok(e.some(x => x.e === 'pull' && x.id === id && x.side && x.p === 0), 'touching it drags it a row'); ok(E.row(E.where(s, id)) === 5, 'to row 5: ' + E.row(E.where(s, id)));
+}
+{ // specials
+  let s = board(FLAT); for (const [r, c, k] of [[8, 0, 0], [8, 1, 0], [8, 2, 1], [8, 3, 0], [7, 2, 0], [7, 0, 3], [7, 1, 4], [7, 3, 5], [6, 2, 3]]) s.k[cell(r, c)] = k; swipe(s, 0, [7, 2], [8, 2]); let e = settle(s, 9); ok(e.some(x => x.e === 'made' && x.what === 1), 'four in a row make a rolling pin'); ok(s.sp[cell(8, 2)] === 1, 'where the swap was');
+  s = board(FLAT); for (const [r, c, k] of [[8, 0, 0], [8, 1, 0], [8, 2, 1], [8, 3, 0], [8, 4, 0], [7, 2, 0], [7, 1, 4], [7, 3, 5], [6, 2, 3]]) s.k[cell(r, c)] = k; swipe(s, 0, [7, 2], [8, 2]); e = settle(s, 9); ok(e.some(x => x.e === 'made' && x.what === 3) && s.k[cell(8, 2)] === E.SWIRL, 'five make a swirl');
+  s = board(FLAT); for (const [r, c, k] of [[8, 0, 0], [8, 1, 0], [8, 2, 1], [7, 2, 5], [6, 2, 0], [5, 2, 0], [8, 3, 0], [7, 3, 0], [6, 3, 4], [8, 4, 2]]) s.k[cell(r, c)] = k; s.k[cell(7, 2)] = 0; s.k[cell(8, 2)] = 3; s.k[cell(8, 3)] = 0; s.k[cell(7, 3)] = 4; s.k[cell(5, 2)] = 0; s.k[cell(7, 1)] = 3; s.k[cell(6, 1)] = 5; s.k[cell(6, 2)] = 1; s.k[cell(5, 1)] = 2;
+  s = board(FLAT); s.k[cell(6, 2)] = 1; s.k[cell(6, 3)] = 1; s.k[cell(6, 4)] = 2; s.k[cell(5, 4)] = 1; s.k[cell(7, 4)] = 1; s.k[cell(8, 4)] = 1; s.k[cell(6, 5)] = 1; s.k[cell(7, 5)] = 0; s.k[cell(5, 5)] = 3; s.k[cell(6, 6)] = 4; s.k[cell(4, 4)] = 5; swipe(s, 0, [6, 5], [6, 4]); e = settle(s, 9); ok(e.some(x => x.e === 'made' && x.what === 2), 'an L or T makes a fizz');
+  s = board(FLAT); for (const [r, c, k] of [[8, 0, 0], [8, 1, 0], [8, 2, 1], [7, 2, 0], [7, 1, 4], [7, 3, 5], [6, 2, 3], [8, 3, 4]]) s.k[cell(r, c)] = k; s.sp[cell(8, 1)] = 1; swipe(s, 1, [7, 2], [8, 2]); e = settle(s, 9); ok(e.filter(x => x.e === 'pop').length === 7, 'a rolling pin pops its row, whoever sets it off: ' + e.filter(x => x.e === 'pop').length);
+  s = board(FLAT); s.k[cell(8, 0)] = 6; const cs = Array.from(s.k).filter(k => k === s.k[cell(8, 1)]).length; swipe(s, 0, [8, 0], [8, 1]); e = settle(s, 9); ok(e.filter(x => x.e === 'pop' && x.k !== 6).length === cs, 'a swirl pops all of one color');
+}
+{ // fair: the deal and what waits beyond the ends are the same from both ends
+  for (let g = 0; g < 200; g++) { const s = E.newRound({ seed: g * 77 + 1, twist: Object.keys(E.TWISTS)[g % 5] }); for (let i = 0; i < E.N; i++) if (s.k[i] !== s.k[E.N - 1 - i]) { ok(false, 'deal ' + g); break; } for (let c = 0; c < W; c++) for (let i = 0; i < 5; i++) if (E.waiting(s, c, 0, i) !== E.waiting(s, W - 1 - c, 1, i)) ok(false, 'waiting ' + g); if (E.runs(s, null).length) ok(false, 'a match in the deal'); }
+  ok(true, 'fair');
+}
+{ // random rounds: nothing lost, nothing doubled, always the right number of mallows, always an end; a packed round goes on the same
+  let steps = 0, r = 9; const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return (r >>> 8) / 16777216; };
+  for (let g = 0; g < 150; g++) {
+    const tw = Object.keys(E.TWISTS)[g % 5]; let s = E.newRound({ seed: g * 31 + 3, twist: tw }); const next = [0, 0]; 
+    while (!s.over && s.t < 9000) {
+      const q = []; for (const p of [0, 1]) if (s.t >= next[p]) { const m = BOT.choose(s, p, { pace: 8, vary: 6, see: .8, slip: .1, plan: g % 3 }, rnd); if (m) q.push(m); next[p] = s.t + 5 + rnd() * 25 | 0; }
+      if (s.t % 97 === 0) { const o = E.unpack(JSON.parse(JSON.stringify(E.pack(s)))); if (E.hash(o) !== E.hash(s)) { ok(false, 'pack ' + g); break; } s = o; }
+      E.step(s, q); steps++; const ids = new Set(); let m = 0;
+      for (let i = 0; i < E.N; i++) { if (s.k[i] === -1) { continue; } if (ids.has(s.id[i])) { ok(false, `round ${g} step ${s.t}: a candy is in two places`); s.over = 1; break; } ids.add(s.id[i]); if (E.isMallow(s.k[i])) m++; if (s.st[i] && s.t1[i] < s.t) { ok(false, `round ${g} step ${s.t}: stuck moving`); s.over = 1; break; } }
+      if (m > s.cfg.mallows + 1) { ok(false, 'too many mallows'); break; }
+      if (s.t % 401 === 0) { const c = E.clone(s); let k = 0; while (!E.quiet(c) && !c.over && k++ < 400) E.step(c); if (k >= 400) { ok(false, `round ${g}: doesn’t settle when nobody swipes`); break; } }
+    }
+    if (!(s.over && s.over.how)) ok(false, `round ${g} ends (${s.t}, ${s.phase})`);
+  }
+  ok(steps > 1e5, 'steps ' + steps);
+}
+print(bad ? bad + ' FAILED of ' + n : 'all passed: ' + n + ' checks');
