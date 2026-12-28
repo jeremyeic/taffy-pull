@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 # as in worker.js (RELAY.live, liveMax, livePerSecond, liveBurst, liveSockets)
 LIVE = re.compile(r'taffy-[A-Za-z0-9]{3,12}-[A-Za-z0-9]{2,8}')
-LIVE_MAX, LIVE_PER_SECOND, LIVE_BURST, LIVE_SOCKETS = 6000, 40, 120, 4
+LIVE_MAX, LIVE_PER_SECOND, LIVE_BURST, LIVE_SOCKETS = 6000, 40, 120, 12
 
 
 class Conn:

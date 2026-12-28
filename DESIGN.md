@@ -16,7 +16,10 @@ candies, names, sounds, wording or look, and don't look them up.
 - **Closer is harder**: the nearer a mallow is to you, the fewer candies are left on your side of it, and the more on theirs.
 - **Specials** stay on the board and either player can set them off: four in a line make a *rolling pin* (pops its row), an L or T makes a
   *fizz* (pops around it), five in a line make a *swirl* (swap it with a candy to pop all of that color).
-- **Yank**: every candy you pop fills your arm. When it's full, swipe a mallow itself toward you: two rows, at once.
+- **Yank**: every candy you pop fills your arm. When it's full (30 candies), swipe a mallow itself toward you: two rows, at once. It empties the arm.
+- **Touching counts**: a match beside a mallow drags it a row too. **Behind helps**: two mallows or more down, your
+  arm fills half as fast again. The numbers are `behind`, `nudge` and `reach` in `CFG`.
+- **Shake**: with fewer than two matches on the board, or on one device none in somebody's half, the candies are shuffled. Nobody is asked to wait.
 - **Sticky fingers**: a swap that matches nothing sticks your hands for a moment. Being beaten to a match doesn't.
 - First to five, or most after two minutes. A golden mallow worth two comes in for the last 20 seconds. Level: next one home wins. Best of three.
 
@@ -24,7 +27,12 @@ candies, names, sounds, wording or look, and don't look them up.
 The board is a fixed-step simulation, 30 steps a second, whole numbers only, a pure function of the seed and the swipes. Each swipe carries
 the step it was made in. Both devices apply their own at once and wind back when an earlier one arrives from the other side, so the first
 swipe counts, whoever has the slower line. Swaps take 5 steps to land, which hides up to about 165 ms of delay.
+A round carries its own id, so two devices that disagree about which round this is ask for the whole state instead of drifting. A device has an id
+too: a third one that opens the same code is told the table is taken.
+On one device a swap belongs to the half it is in; along the middle row, to the side the finger started on (`E.sideOf`).
 Roads (src/net.js): online through the game relay's live frames, nearby through the Pocket Table app, or one device with a player at each end.
+
+**On purpose:** in the other games a touch only shows and a button does it, with an Undo. Not here: in a live race a swipe has to count at once.
 
 ## Look
 A seaside candy kitchen in daylight: pale marble slab, copper pans of cocoa at both ends, cream and peach air, cocoa-brown words.
