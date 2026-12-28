@@ -152,7 +152,7 @@ const SFX = (() => {
   // stretching taffy: a buzzing string heard through a mouth that opens as it gets longer, sticking and slipping on the way
   const rubber = (t, f, a, h, d, g, mouth, stick) => { for (const [k, l] of [[1, 1], [2.35, .5]]) T({t, w: 'rub', f, a, h, d, g: g * l * 2.4, bp: mouth.map((x, i) => i && i % 2 === 0 ? x : x * k), q: 3.6, am: stick ? [stick, .55] : null}); };
   const THEM = Math.pow(2, -5 / 12);
-  const SCALE = [65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89, 91, 93, 96];      // five notes to the octave, so any two of them agree with the tune
+  const SCALE = [65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89, 91, 93, 96, 98];      // five notes to the octave, so any two of them agree with the tune
 
   // ---------- the effects ----------
   // [level, echo, level when it is the other player's]
@@ -172,7 +172,7 @@ const SFX = (() => {
     nope(){ const k = rnd(.95, 1.05); N({a: .001, d: .05, g: .7, lp: 1000}); T({w: 'soft', f: [430 * k, 165 * k, .08], a: .002, h: .02, d: .09, g: .8}); rubber(.1, [135 * k, 250 * k, .1], .03, .03, .06, .6, [480, 1050, .1], [52, 90, .1]); snap(.215, .7, 1600); bubble(.213, 330 * k, .3, 1.5, .03); },
     robbed(){ const k = rnd(.97, 1.03); N({a: .05, d: .11, g: .45, bp: [700, 2300, .07, 900, .09], q: 1.2}); T({w: 'soft', f: [1100 * k, 520 * k, .16], a: .02, h: .04, d: .12, g: .32}); spoon(.17, 71, .55); },
     // three sweets burst, a breath apart, and the first one rings (with a different soft note under it each time)
-    pop(n, me){ const i = Math.min(SCALE.length - 1, n + (me ? 2 : 3)), m = SCALE[i], f = hz(m) * rnd(.96, 1.04), hi = Math.max(0, i - 8); if (hi) V.out.gain.value *= 1 - hi * .045; if (V.dull) V.dull.frequency.value = Math.max(950, f); mar(0, m, .75, .2); mar(.002, SCALE[i - 1 - Math.floor(rnd(1, 3.99))], .2, .12); bubble(0, f * .62, .5, 2.1, .035); snap(0, 1.5, rnd(2500, 3000)); bubble(.03 + rnd(0, .008), f * .8, .26, 1.9, .03); bubble(.06 + rnd(0, .012), f * .95, .2, 1.9, .03); if (n > 3) jar(.004, m + 12, .1, .12); },
+    pop(n, me){ const i = Math.min(me ? 13 : 14, n + (me ? 2 : 3)), m = SCALE[i], f = hz(m) * rnd(.96, 1.04), hi = Math.max(0, i - 8); if (hi) V.out.gain.value *= 1 - hi * .045; if (V.dull) V.dull.frequency.value = Math.max(950, f); mar(0, m, .75, .2); mar(.002, SCALE[i - 1 - Math.floor(rnd(1, 3.99))], .2, .12); bubble(0, f * .62, .5, 2.1, .035); snap(0, 1.5, rnd(2500, 3000)); bubble(.03 + rnd(0, .008), f * .8, .26, 1.9, .03); bubble(.06 + rnd(0, .012), f * .95, .2, 1.9, .03); if (n > 3) jar(.004, m + 12, .1, .12); },
     made(){ [81, 84, 89].forEach((m, i) => jar(i * .05, m, .26 + i * .1)); mar(.1, 77, .4); N({a: .08, d: .12, g: .34, bp: [1800, 4200, .12], q: 1.2}); sweet(.1, 94, .2); },
     roll(){ spoon(0, 72, .8); thud(0, 280, .4, .07); N({a: .03, h: .3, d: .16, g: 1.5, bp: [260, 620, .3, 330, .2], q: .8, am: [[12, 27, .3, 18, .2], .85]}); T({w: 'rub', f: [70, 118, .3, 84, .2], a: .04, h: .3, d: .16, g: .85, bp: [420, 760, .3, 480, .2], q: 1.4, am: [[12, 27, .3, 18, .2], .8]});
       [.085, .155, .215, .27, .325, .385, .455].forEach((t, i) => spoon(t, 69 + (i % 2) * 3 + rnd(-1, 1), .26)); spoon(.53, 67, .5); thud(.53, 230, .3, .1); },

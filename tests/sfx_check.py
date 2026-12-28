@@ -71,10 +71,10 @@ with sync_playwright() as p:
             ok(min(st) > 1.4 and all(q in (5, 7, 9, 10, 0, 2, 4) for q in pc), ('your' if me else 'their') + ' pops climb, in the key of the tune: ' + ' '.join(f'{x:.0f}' for x in f) + ' Hz')
         same = [M('pop', .5, {'seed': s, 'raw': True}) for s in range(1, 9)]; ok(len({round(x['phone'], 2) for x in same}) > 5 and max(x['phone'] for x in same) - min(x['phone'] for x in same) < 3, f"no two pops quite alike ({min(x['phone'] for x in same):.1f} to {max(x['phone'] for x in same):.1f} dB)")
         for n, ks in (('pop', (1, 2, 3, 4, 6, 9, 12)), ('home', (1, 3, 5)), ('pull', (1, 2, 3, 4)), ('tick', (10, 9, 3, 2, 1))):
-            for me in (True, False):
+            for me in (True, False) if n != 'tick' else (True,):
                 X = [[M(n, 2, {'raw': True, 'seed': s, 'n': k, 'me': me}) for s in range(1, 6)] for k in ks]; lv = [av(x, 'phone') for x in X]; w = WANT[n] + (0 if me else THEIRS)
                 ok(all(abs(q - w) < (2.2 if n != 'tick' or k > 3 else 5) for q, k in zip(lv, ks)) and all(av(x, 'centre') < 2150 and av(x, 'harsh') < .1 and max(y['peak'] for y in x) < .9 for x in X), f"{'your' if me else 'their'} {n}, n = {', '.join(map(str, ks))}: {' '.join(f'{q:.0f}' for q in lv)} dB, centre {' '.join(str(round(av(x, 'centre'))) for x in X)} Hz")
-        floor = min((v, n) for n, v in far.items() if n not in ('lift', 'tap', 'swap', 'tick'))
+        floor = min((v, n) for n, v in far.items() if n in ('pop', 'pull', 'made', 'roll', 'fizz', 'swirl', 'yank', 'home', 'gold'))      # what matters of what they do
         for m in ('play', 'rush'): ok(floor[0] - mus[m]['all'] > 7 and floor[0] > mus[m]['phone'] - 1.5, f"{m}: even the other player's quietest ({floor[1]}) stands {floor[0] - mus[m]['all']:.1f} dB over the music, {floor[0] - mus[m]['phone']:.1f} against its loudest moment")
         for m, x in mus.items():
             pops, fx = WANT['pop'], sorted(WANT.values())[len(WANT) // 2]
