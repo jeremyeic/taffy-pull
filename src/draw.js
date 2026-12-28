@@ -105,7 +105,7 @@ const DRAW = (() => {
     else if (e.e === 'fizz') { const [x, y] = at(e.i); rings.push({ x, y, r0: C * .3, r1: C * (e.kind === 'fizz2' ? 2.7 : 1.8), color: '#ffffff', t: now, life: 360, w: C * .3 }); rings.push({ x, y, r0: C * .2, r1: C * (e.kind === 'fizz2' ? 2.5 : 1.6), color: COL[p], t: now + 40, life: 340, w: C * .1 }); crumbs(x, y, '#e6f7ff', 14, now, 1.4); jolt = Math.max(jolt, .7); }
     else if (e.e === 'swirl') { const [x, y] = at(e.i); e.cells.slice(0, 24).forEach((i, k) => { const [a, b] = at(i); rings.push({ beam: 1, x, y, a, b, color: CRUMB[e.color] || COL[p], t: now + k * 6, life: 320 }); }); jolt = Math.max(jolt, .8); }
     else if (e.e === 'made') { const [x, y] = at(e.i); rings.push({ x, y, r0: C * .7, r1: C * .4, color: '#fff', t: now, life: 300, w: C * .12 }); }
-    else if (e.e === 'yank') { jolt = 1; const [x, y] = at(e.i); say('Yank!', x, y - C * .6 * (G.side ? 1 : mineUp * 1), COL[p], now, .72); crumbs(x, y, CREAM, 10, now); }
+    else if (e.e === 'yank') { jolt = 1; const [x, y] = at(e.i); say('Yank!', x, y - C * .98 * (G.side ? 1 : mineUp), COL[p], now, .58); crumbs(x, y, CREAM, 10, now); }
     else if (e.e === 'nope') { goo = { id: e.id, p, i: e.i, t: now }; }
     else if (e.e === 'robbed') { const [x, y] = at(e.i); if (me === null || p === me) say('Too late!', x, y, COCOA, now, .4); }
     else if (e.e === 'home') {
@@ -211,10 +211,10 @@ const DRAW = (() => {
     for (const e of [0, 1]) {
       const p = e ? view : 1 - view, goal = s.goal[p], n = Math.max(0, s.score[p] - pend[p]), flip = o.duo && !e, u = e ? 9 + PV + PH / 2 : -PV - PH / 2, room = 5.35, gap = Math.min(.94, room / goal);
       for (let k = 0; k < Math.max(goal, n); k++) {
-        const [x, y] = xy(u, slotV(k, gap, flip)), z = C * Math.min(.98, gap * 1.14);
+        const [x, y] = xy(u, slotV(k, gap, flip)), z = C * Math.min(.86, gap * 1.1);
         if (k >= n) { X.strokeStyle = 'rgba(255,226,196,.42)'; X.lineWidth = C * .035; X.setLineDash([C * .09, C * .075]); X.beginPath(); X.arc(x, y, C * Math.min(.27, gap * .34), 0, TAU); X.stroke(); X.setLineDash([]); continue; }
         const im = sprite('mallow', z), bob = calm ? 0 : Math.sin(now * .0023 + k * 1.7 + e) * C * .022; if (!im) continue;
-        X.save(); X.translate(x, y + bob); if (flip) X.rotate(Math.PI); X.rotate(calm ? 0 : Math.sin(now * .0017 + k * 2.1) * .06); X.drawImage(im, -z / 2, -z / 2, z, z); face(X, 0, -C * .02, z * .8, 'bliss');
+        X.save(); X.translate(x, y + bob - C * .045 * (flip ? -1 : 1)); if (flip) X.rotate(Math.PI); X.rotate(calm ? 0 : Math.sin(now * .0017 + k * 2.1) * .06); X.drawImage(im, -z / 2, -z / 2, z, z); face(X, 0, -C * .02, z * .8, 'bliss');
         X.fillStyle = 'rgba(66,26,12,.80)'; X.beginPath(); X.ellipse(0, z * .335, z * .37, z * .12, 0, 0, TAU); X.fill(); X.strokeStyle = 'rgba(214,158,118,.75)'; X.lineWidth = C * .03; X.beginPath(); X.ellipse(0, z * .30, z * .37, z * .10, 0, Math.PI * 1.02, Math.PI * 1.98); X.stroke(); X.restore();
       }
       const [x, y] = xy(u, flip ? .72 : 6.28), near = goal - s.score[p] === 1 && s.phase === 'play', q = near && !calm ? 1 + .07 * Math.sin(now * .008) : 1; X.save(); X.translate(x, y); if (flip) X.rotate(Math.PI); X.scale(q, q); X.font = `${C * .78}px Shrikhand, serif`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillStyle = 'rgba(40,12,4,.6)'; X.fillText(n, C * .03, C * .09); X.fillStyle = CREAM; X.fillText(n, 0, C * .04); X.restore();
@@ -267,9 +267,14 @@ const DRAW = (() => {
   function hero(g, w, h, now, st) {
     const d = Math.min(3, window.devicePixelRatio || 1); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); const cy = h * .5, z = st.z || Math.min(h * .74, w * .42), x = w / 2 + st.x, y = cy + st.y;
     for (const p of [0, 1]) {
-      const x0 = p ? w + 20 : -20, y0 = cy + (p ? -1 : 1) * h * .03, dir = p ? -1 : 1, len = Math.hypot(x - x0, y - y0), wd = clamp(z * .34 * Math.sqrt((w / 2) / Math.max(60, len)), z * .12, z * .5), n = Math.max(24, Math.round(len / 1.5)), im = strand(p), cx = lerp(x0, x, .5), cyy = lerp(y0, y, .5) + h * .10 * clamp(1 - Math.abs(st.x) / (w * .3) * (p ? -Math.sign(st.x) : Math.sign(st.x)), .1, 1.6) + (calm ? 0 : Math.sin(now * .002 + p * 2) * 2);
-      let px = x0, py = y0; for (let k = 1; k <= n; k++) { const t = k / n, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t, qx = a * x0 + b * cx + c * x, qy = a * y0 + b * cyy + c * y, L = Math.hypot(qx - px, qy - py), an = Math.atan2(qy - py, qx - px), off = ((len - t * len) / wd * 64 % 96 + 96) % 96, sh = Math.min(90, L / wd * 64); const ww = wd * (.78 + .22 * Math.abs(t - .5) * 2);
-        g.save(); g.translate(px, py); g.rotate(an - Math.PI / 2); g.drawImage(im, 0, Math.min(off, 96 - sh - .01), 64, sh, -ww / 2, -.6, ww, L + 1.2); g.restore(); px = qx; py = qy; }
+      const x0 = p ? w + 20 : -20, y0 = cy + (p ? -1 : 1) * h * .03, len = Math.hypot(x - x0, y - y0), wd = clamp(z * .34 * Math.sqrt((w / 2) / Math.max(60, len)), z * .12, z * .5), n = 48, cx = lerp(x0, x, .5), cyy = lerp(y0, y, .5) + h * .10 * clamp(1 - Math.abs(st.x) / (w * .3) * (p ? -Math.sign(st.x) : Math.sign(st.x)), .1, 1.6) + (calm ? 0 : Math.sin(now * .002 + p * 2) * 2);
+      // the curve, with its length so far and which way is across
+      const c = []; let L = 0; for (let k = 0; k <= n; k++) { const t = k / n, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), q = t * t, qx = a * x0 + b * cx + q * x, qy = a * y0 + b * cyy + q * y, tx = 2 * (1 - t) * (cx - x0) + 2 * t * (x - cx), ty = 2 * (1 - t) * (cyy - y0) + 2 * t * (y - cyy), m = Math.hypot(tx, ty) || 1; if (k) L += Math.hypot(qx - c[k - 1][0], qy - c[k - 1][1]); c.push([qx, qy, -ty / m, tx / m, L]); }
+      const at = (s, o) => { let k = 1; while (k < n && c[k][4] < s) k++; const a = c[k - 1], b = c[k], q = clamp((s - a[4]) / Math.max(.01, b[4] - a[4])), r = wd * (.5 - .06 * Math.sin(Math.PI * clamp(s / L))) * o; return [lerp(a[0], b[0], q) + lerp(a[2], b[2], q) * r, lerp(a[1], b[1], q) + lerp(a[3], b[3], q) * r]; };
+      const line = (o, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); for (let k = 0; k <= 40; k++) g.lineTo(...at(L * k / 40, o)); g.stroke(); };
+      g.lineCap = 'butt'; g.lineJoin = 'round'; g.save(); g.shadowColor = 'rgba(110,48,30,.3)'; g.shadowBlur = 12; g.shadowOffsetY = 6; g.fillStyle = COL[p]; g.beginPath(); for (let k = 0; k <= 40; k++) g.lineTo(...at(L * k / 40, 1)); for (let k = 40; k >= 0; k--) g.lineTo(...at(L * k / 40, -1)); g.fill(); g.restore(); g.save(); g.clip();
+      g.fillStyle = CREAM; const per = wd * 1.5; for (let s = L % per - per * 2; s < L + per; s += per) { g.beginPath(); for (let k = 0; k <= 10; k++) { const o = k / 5 - 1; g.lineTo(...at(s + wd * .62 * (o + .35 * Math.sin(o * Math.PI)) , o)); } for (let k = 10; k >= 0; k--) { const o = k / 5 - 1; g.lineTo(...at(s + wd * .52 + wd * .62 * (o + .35 * Math.sin(o * Math.PI)), o)); } g.fill(); }
+for (let m = -14; m <= 14; m++) { const o = m / 14, hi = .66 * Math.exp(-(((o + .38) / .2) ** 2)) + .12 * Math.exp(-(((o + .3) / .5) ** 2)), lo = .40 * o ** 4 + (o > 0 ? .22 * o * o : 0), q = o * (p ? -1 : 1); if (lo > .01) line(q, wd * .042, `rgba(84,10,34,${lo})`); if (hi > .01) line(q, wd * .042, `rgba(255,255,255,${hi})`); } g.restore();
     }
     const sq = clamp(st.vx * .012, -.16, .16), m = sprite('mallow', z * 1.3); if (!m) return; g.save(); g.translate(x, y); g.rotate(clamp(st.x / w * .5, -.3, .3)); g.scale(1 + Math.abs(sq), 1 - Math.abs(sq) * .7); g.drawImage(m, -z * .65, -z * .65, z * 1.3, z * 1.3);
     face(g, 0, z * .02, z * 1.04, st.held ? 'wow' : Math.abs(st.vx) > 5 ? 'laugh' : 'calm', clamp(st.x / 40, -1, 1), 0, !st.held && now % 4100 < 140); g.restore();

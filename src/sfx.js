@@ -157,9 +157,9 @@ const SFX = (() => {
   // ---------- the effects ----------
   // [level, echo, level when it is the other player's]
   const LV = {
-    tap: [0.6, 0, 0.246], join: [0.49, 0.2, 0.194], react: [0.436, 0.06, 0.185], lift: [0.383, 0, 0.168], swap: [0.964, 0.02, 0.398], nope: [0.514, 0.02, 0.248], robbed: [0.638, 0.06, 0.257], pop: [0.346, 0.05, 0.151], made: [0.431, 0.2, 0.17],
-    roll: [0.649, 0.06, 0.319], fizz: [0.369, 0.06, 0.214], swirl: [0.386, 0.18, 0.142], pull: [0.489, 0.03, 0.2], full: [0.422, 0.1, 0.161], yank: [0.562, 0.08, 0.236], home: [0.41, 0.12, 0.2], gold: [0.465, 0.2, 0.234], golden: [0.511, 0.25, 0.203],
-    count: [0.427, 0.08, 0.169], go: [0.352, 0.12, 0.149], tick: [0.756, 0.03, 0.438], time: [0.653, 0.15, 0.27], shuffle: [0.988, 0.06, 0.539], win: [0.393, 0.14, 0.166], lose: [0.675, 0.14, 0.286], level: [0.454, 0.14, 0.167],
+    tap: [0.673, 0, 0.31], join: [0.49, 0.2, 0.217], react: [0.436, 0.06, 0.208], lift: [0.455, 0, 0.224], swap: [1.08, 0.02, 0.5], nope: [0.514, 0.02, 0.278], robbed: [0.638, 0.06, 0.288], pop: [0.346, 0.05, 0.152], made: [0.431, 0.2, 0.19],
+    roll: [0.649, 0.06, 0.358], fizz: [0.369, 0.06, 0.241], swirl: [0.386, 0.18, 0.159], pull: [0.489, 0.03, 0.224], full: [0.422, 0.1, 0.181], yank: [0.562, 0.08, 0.265], home: [0.41, 0.12, 0.176], gold: [0.465, 0.2, 0.204], golden: [0.511, 0.25, 0.228],
+    count: [0.427, 0.08, 0.19], go: [0.352, 0.12, 0.167], tick: [0.756, 0.03, 0.492], time: [0.653, 0.15, 0.303], shuffle: [0.988, 0.06, 0.604], win: [0.393, 0.14, 0.187], lose: [0.675, 0.14, 0.321], level: [0.454, 0.14, 0.188],
   };
   const BIG = {win: 2.3, lose: 2.1, level: 1.4, time: .7, gold: .8, home: .3, yank: .3, golden: .7, go: .2};      // the music steps back for these (seconds), and they are never cut short to make room
   const FX = {
@@ -172,7 +172,7 @@ const SFX = (() => {
     nope(){ const k = rnd(.95, 1.05); N({a: .001, d: .05, g: .7, lp: 1000}); T({w: 'soft', f: [430 * k, 165 * k, .08], a: .002, h: .02, d: .09, g: .8}); rubber(.1, [135 * k, 250 * k, .1], .03, .03, .06, .6, [480, 1050, .1], [52, 90, .1]); snap(.215, .7, 1600); bubble(.213, 330 * k, .3, 1.5, .03); },
     robbed(){ const k = rnd(.97, 1.03); N({a: .05, d: .11, g: .45, bp: [700, 2300, .07, 900, .09], q: 1.2}); T({w: 'soft', f: [1100 * k, 520 * k, .16], a: .02, h: .04, d: .12, g: .32}); spoon(.17, 71, .55); },
     // three sweets burst, a breath apart, and the first one rings (with a different soft note under it each time)
-    pop(n){ const i = Math.min(SCALE.length - 1, n + 2), m = SCALE[i], f = hz(m) * rnd(.96, 1.04); mar(0, m, .75, .2); mar(.002, SCALE[i - 1 - Math.floor(rnd(1, 3.99))], .2, .12); bubble(0, f * .62, .5, 2.1, .035); snap(0, 1.5, rnd(2500, 3000)); bubble(.03 + rnd(0, .008), f * .8, .26, 1.9, .03); bubble(.06 + rnd(0, .012), f * .95, .2, 1.9, .03); if (n > 3) jar(.004, m + 12, .1, .12); },
+    pop(n, me){ const i = Math.min(SCALE.length - 1, n + (me ? 2 : 3)), m = SCALE[i], f = hz(m) * rnd(.96, 1.04), hi = Math.max(0, i - 8); if (hi) V.out.gain.value *= 1 - hi * .045; if (V.dull) V.dull.frequency.value = Math.max(950, f); mar(0, m, .75, .2); mar(.002, SCALE[i - 1 - Math.floor(rnd(1, 3.99))], .2, .12); bubble(0, f * .62, .5, 2.1, .035); snap(0, 1.5, rnd(2500, 3000)); bubble(.03 + rnd(0, .008), f * .8, .26, 1.9, .03); bubble(.06 + rnd(0, .012), f * .95, .2, 1.9, .03); if (n > 3) jar(.004, m + 12, .1, .12); },
     made(){ [81, 84, 89].forEach((m, i) => jar(i * .05, m, .26 + i * .1)); mar(.1, 77, .4); N({a: .08, d: .12, g: .34, bp: [1800, 4200, .12], q: 1.2}); sweet(.1, 94, .2); },
     roll(){ spoon(0, 72, .8); thud(0, 280, .4, .07); N({a: .03, h: .3, d: .16, g: 1.5, bp: [260, 620, .3, 330, .2], q: .8, am: [[12, 27, .3, 18, .2], .85]}); T({w: 'rub', f: [70, 118, .3, 84, .2], a: .04, h: .3, d: .16, g: .85, bp: [420, 760, .3, 480, .2], q: 1.4, am: [[12, 27, .3, 18, .2], .8]});
       [.085, .155, .215, .27, .325, .385, .455].forEach((t, i) => spoon(t, 69 + (i % 2) * 3 + rnd(-1, 1), .26)); spoon(.53, 67, .5); thud(.53, 230, .3, .1); },
@@ -189,14 +189,14 @@ const SFX = (() => {
       rubber(0, w, .025, .21, .05, .95, me ? [380, 560, .1, 1700, .16] : [1300, 900, .1, 380, .16], me ? [34, 92, .26] : [80, 34, .26]);
       snap(.27, 1.9, 2100); thud(.27, 330, .95, .13); T({t: .275, w: 'soft', f: me ? [hz(65), hz(65) * .96, .35] : [hz(60), hz(60) * .92, .35], a: .003, d: .42, g: .6, vib: [[19, 11, .4], [330, 20, .4]]}); if (me) mar(.275, 77, .4); },      // and it twangs
     // under it goes; then a little chime, longer the more you have
-    home(n, me){ thud(0, 260, .6, .1); splash(.004, .7, .24, 1500); bloop(.02, 205, .95, .17); bubble(.2, 360, .3, 1.8, .05); bubble(.27, 480, .2, 1.8, .045); bubble(.335, 600, .12, 1.8, .04);
-      if (me) [77, 81, 84, 89, 93].slice(0, Math.min(5, 3 + (n > 2) + (n > 4))).forEach((m, i) => { mar(.17 + i * .075, m, .5); jar(.17 + i * .075, m, .16 + i * .03); }); else { mar(.2, 74, .4, .3); mar(.31, 70, .4, .4); } },
-    gold(n, me){ thud(0, 260, .7, .11); splash(.004, .8, .32, 1700); bloop(.02, 190, 1, .2); [.24, .31, .38, .45].forEach((t, i) => bubble(t, 340 + i * 110, .3 - i * .05, 1.8, .05));
-      if (me){ [65, 69, 72].forEach(m => horn(.19, m, .1, .34, {d: .4})); [77, 81, 84, 89, 84, 89, 93, 96].forEach((m, i) => { jar(.19 + i * .068, m, .3); mar(.19 + i * .068, m, .42); }); } else [77, 74, 70].forEach((m, i) => { mar(.22 + i * .11, m, .45, .4); jar(.22 + i * .11, m, .12); }); },
+    home(n, me){ thud(0, 260, .6, .1); splash(.004, .7, .24, 1500); bloop(.02, me ? 205 : 285, .95, .17); bubble(.2, 360, .3, 1.8, .05); bubble(.27, 480, .2, 1.8, .045); bubble(.335, 600, .12, 1.8, .04);
+      if (me) [77, 81, 84, 89, 93].slice(0, Math.min(5, 3 + (n > 2) + (n > 4))).forEach((m, i) => { mar(.17 + i * .075, m, .5); jar(.17 + i * .075, m, .16 + i * .03); }); else { mar(.2, 77, .45, .3); mar(.31, 74, .45, .4); } },
+    gold(n, me){ thud(0, 260, .7, .11); splash(.004, .8, .32, 1700); bloop(.02, me ? 190 : 265, 1, .2); [.24, .31, .38, .45].forEach((t, i) => bubble(t, 340 + i * 110, .3 - i * .05, 1.8, .05));
+      if (me){ [65, 69, 72].forEach(m => horn(.19, m, .1, .34, {d: .4})); [77, 81, 84, 89, 84, 89, 93, 96].forEach((m, i) => { jar(.19 + i * .068, m, .3); mar(.19 + i * .068, m, .42); }); } else [82, 79, 77].forEach((m, i) => { mar(.22 + i * .11, m, .45, .4); jar(.22 + i * .11, m, .12); }); },
     golden(){ [53, 60, 64, 69].forEach(m => horn(0, m, .075, .3, {a: .3, d: .55, lp: [500, 1500, .4, 700, .5]})); [65, 69, 72, 76, 77, 81, 84, 89, 93].forEach((m, i) => jar(i * .055, m, .16 + i * .024)); mar(.45, 77, .4); mar(.45, 84, .4); },
     count(n){ const m = [72, 76, 74, 72][n > 3 ? 3 : n]; spoon(0, 79, .5); mar(0, m, .8, .3); piz(0, m - 12, .5, .3); },
     go(){ bubble(0, 330, .8, 2.8, .05); snap(0, .5, 1700); [65, 69, 72, 77].forEach(m => { mar(.012, m, .42); horn(.012, m, .09, .14); }); jar(.012, 89, .3); jar(.09, 93, .2); },
-    tick(n){ const hot = n && n < 4; spoon(0, n % 2 ? 80 : 84, .6); if (hot) mar(0, n % 2 ? 72 : 77, .5, .08); },
+    tick(n){ const hot = n && n < 4; spoon(0, n % 2 ? 80 : 84, n % 2 ? .8 : .6); if (hot) mar(0, n % 2 ? 72 : 77, .32, .08); },
     time(){ thud(0, 300, .6, .09); for (const [k, g, d] of [[1, .4, .45], [1.52, .2, .35], [2.03, .16, .3], [2.76, .08, .2]]) T({f: hz(84) * k, a: .002, h: .5, d, g, am: [[15, 13, .5], .8]}); N({a: .002, h: .5, d: .1, g: .12, bp: 2100, q: 1, am: [[15, 13, .5], .95]}); },      // the kitchen timer
     shuffle(){ for (let i = 0; i < 22; i++) sweet(i * .029 + rnd(0, .02), rnd(84, 95), rnd(.22, .4) * (1 - i * .02)); [0, .19, .38].forEach((t, i) => N({t, a: .05, d: .14, g: .95 - i * .15, bp: [600, 1300, .06, 560, .12], q: .8})); spoon(.66, 72, .35); thud(.66, 260, .22, .09); },
     // the shop's own fanfare: three quick, one long, a skip, and the whole kitchen on the last
@@ -238,9 +238,9 @@ const SFX = (() => {
   const PLAY = [['A', 'mar', 'two', 'oom', 0], ['a', 'mar', 'two', 'oom', 0], ['B', 'jar', 'two', 'off', 0], ['A', 'mar', 'walk', 'oom', 1], ['C', 'duo', 'two', 'oom', 0], ['D', 'mar', 'walk', 'oom', 0], ['E', 'piz', 'stop', 'stop', 0], ['B', 'mar', 'walk', 'off', 0], ['a', 'duo', 'walk', 'oom', 0]];
   const SONG = {                                             // swing: how late the second eighth of each beat falls
     home: {bpm: 92, swing: .22, level: .335, drum: .55, form: [['A', 'mar', 'two', 'roll', 0], ['B', 'jar', 'two', 'roll', 0], ['a', 'mar', 'two', 'oom', 0], ['C', 'duo', 'two', 'roll', 0]]},
-    play: {bpm: 120, swing: .2, level: .278, drum: 1, form: PLAY},
-    rush: {bpm: 144, swing: .16, level: .262, drum: 1.5, form: PLAY.map(([a, b, c, d, e]) => [a, b, c === 'stop' ? 'two' : 'walk', d === 'stop' ? 'oom' : d, e]), full: true},
-    extra: {bpm: 126, swing: 0, level: .384, drum: 0, form: [['X', 'piz', 'beat', 'none', 0], ['Y', 'jar', 'beat', 'none', 0]]},
+    play: {bpm: 120, swing: .2, level: .221, drum: 1, form: PLAY},
+    rush: {bpm: 144, swing: .16, level: .206, drum: 1.5, form: PLAY.map(([a, b, c, d, e]) => [a, b, c === 'stop' ? 'two' : 'walk', d === 'stop' ? 'oom' : d, e]), full: true},
+    extra: {bpm: 126, swing: 0, level: .342, drum: 0, form: [['X', 'piz', 'beat', 'none', 0], ['Y', 'jar', 'beat', 'none', 0]]},
   };
   const NEXT = {play: 'rush'};                               // same form, so one takes over from the other in the middle of the tune
   const steps = q => q.form.length * 64, eighth = q => 30 / q.bpm, loop = m => own(SONG, m) ? steps(SONG[m]) * eighth(SONG[m]) : 0;
@@ -296,7 +296,7 @@ const SFX = (() => {
     if (vs.size >= MAXV){ const a = [...vs]; cutoff(a.find(x => !x.big && !x.me) || a.find(x => !x.big) || a[0]); }      // the oldest makes room, theirs before yours
     const c = K.c, L = LV[name], out = c.createGain(), x = {K, c, t, out, in: out, n: [out], src: [], left: 0, k: me ? 1 : THEM, name, kind, me, big: own(BIG, name), home: vs, dead: false};
     out.gain.value = L[me ? 0 : 2] * v * rnd(.94, 1.06); out.connect(K.fx);
-    if (!me){ const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 950; f.Q.value = .4; f.connect(out); x.in = f; x.n.push(f); }      // heard from across the slab
+    if (!me){ const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 950; f.Q.value = .4; f.connect(out); x.in = x.dull = f; x.n.push(f); }      // heard from across the slab
     if (L[1]){ const w = c.createGain(); w.gain.value = L[1]; out.connect(w); w.connect(K.verb); x.n.push(w); }
     vs.add(x); V = x; try { FX[name](n, me); } finally { V = null; } if (!x.left) free(x);
     if (x.big && K.live){ const g = K.mus.gain, len = BIG[name] * (me ? 1 : .5); glide(g, len > 1 ? .3 : .55, t, .03); g.setTargetAtTime(1, t + len, len > 1 ? .4 : .15); }

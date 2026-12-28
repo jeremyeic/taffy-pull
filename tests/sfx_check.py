@@ -8,12 +8,12 @@ from playwright.sync_api import sync_playwright
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # loudness wanted, in dB: the loudest 125 ms above 250 Hz, which is about what a phone speaker plays. What happens all the time is quiet,
 # what decides the game is loud
-WANT = {'lift': -29, 'tap': -27, 'swap': -26, 'tick': -23.5, 'shuffle': -21.5, 'react': -21, 'robbed': -21, 'nope': -20.5, 'pop': -20.5, 'pull': -20.5, 'join': -20, 'roll': -20, 'made': -19.5, 'fizz': -19.5,
+WANT = {'lift': -27.5, 'tap': -26, 'swap': -25, 'tick': -23.5, 'shuffle': -21.5, 'react': -21, 'robbed': -21, 'nope': -20.5, 'pop': -20.5, 'pull': -20.5, 'join': -20, 'roll': -20, 'made': -19.5, 'fizz': -19.5,
         'full': -18.5, 'count': -18.5, 'golden': -18, 'swirl': -17.5, 'level': -17.5, 'lose': -17.5, 'yank': -16.5, 'go': -16.5, 'time': -16.5, 'home': -16, 'gold': -15, 'win': -14.5}
-THEIRS = -7.5                                                     # and the other player's, against yours: 42% as loud
+THEIRS = -6.5                                                     # and the other player's, against yours: 47% as loud
 LEN = {'tap': (.03, .2), 'lift': (.03, .2), 'swap': (.06, .25), 'nope': (.15, .4), 'robbed': (.15, .4), 'pop': (.1, .4), 'tick': (.04, .3), 'pull': (.2, .5), 'yank': (.45, 1), 'home': (.5, 1.6), 'gold': (.7, 2.2), 'golden': (.8, 2), 'swirl': (.7, 1.8), 'win': (1.6, 3.5), 'lose': (1.6, 3.2), 'level': (1, 2.4)}      # seconds; anything else .15 to 1.7
 SLOW = ('golden', 'level', 'win', 'swirl', 'made', 'full')        # these may build up; everything else has to answer the finger at once
-MUSIC = {'home': -34, 'play': -34, 'rush': -32.5, 'extra': -35}   # the music's average over its first minute
+MUSIC = {'home': -34, 'play': -36, 'rush': -34.5, 'extra': -36}   # the music's average over its first minute
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=R)); threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -38,25 +38,25 @@ with sync_playwright() as p:
     pg.on('request', lambda r: errs.append('asked for ' + r.url) if not re.search(r'/tests/sfx\.html|/src/sfx\.js|favicon|^blob:', r.url) else None)
     pg.route('**/favicon.ico', lambda r: r.fulfill(status=204)); pg.add_init_script(TAP); pg.goto(URL); J = pg.evaluate; names = J('SFX.names')
     src = open(os.path.join(R, 'src/sfx.js'), encoding='utf-8').read(); LIVE, TABLE = 'live' in sys.argv, 'levels' in sys.argv
-    M = lambda n, sec, o={}: J('a => measure(...a)', [n, sec, o]); new = {}; av = lambda X, k: sum(x[k] for x in X) / len(X)
+    M = lambda n, sec, o={}: J('a => measure(...a)', [n, sec, o]); new, far = {}, {}; av = lambda X, k: sum(x[k] for x in X) / len(X)
     if not LIVE:
         print(f"{'':9}{'raw pk':>7}{'peak':>7}{'phone':>7}{'want':>7}{'theirs':>7}{'length':>7}{'rise':>6}{'centre':>7}{'harsh':>6}{'<250':>6}   theirs: centre, length")
         for n in names:
             sec = 4 if n in ('win', 'lose') else 2.6; w = WANT[n]
             A = [M(n, sec, {'raw': True, 'seed': s}) for s in range(1, 6)]; B = [M(n, sec, {'raw': True, 'seed': s, 'me': False}) for s in range(1, 6)]; F = M(n, sec, {'seed': 1}); G = M(n, sec, {'seed': 1, 'me': False})
-            now = [float(x) for x in re.search(r"[{ ]" + n + r": \[([\d.]+), ([\d.]+), ([\d.]+)\]", src).groups()]; a, t = av(A, 'phone'), av(B, 'phone'); lo, hi = LEN.get(n, (.15, 1.7)); rp = max(x['peak'] for x in A)
+            now = [float(x) for x in re.search(r"[{ ]" + n + r": \[([\d.]+), ([\d.]+), ([\d.]+)\]", src).groups()]; a, t = av(A, 'phone'), av(B, 'phone'); far[n] = t; small = av(B, 'hard') - av(A, 'hard'); lo, hi = LEN.get(n, (.15, 1.7)); rp = max(x['peak'] for x in A)
             new[n] = [now[0] * 10 ** ((w - a) / 20), now[1], now[2] * 10 ** ((w + THEIRS - t) / 20)]
             print(f"{n:9}{rp:7.2f}{F['peak']:7.2f}{a:7.1f}{w:7.1f}{t - a:7.1f}{av(A, 'len'):7.2f}{av(A, 'rise') * 1000:5.0f}m{av(A, 'centre'):7.0f}{av(A, 'harsh'):6.2f}{av(A, 'low'):6.2f}   {av(B, 'centre'):5.0f} {av(B, 'len'):5.2f}")
             if TABLE: continue
             for who, X in (('', A + [F]), (' (theirs)', B + [G])):
                 f = [k for k, c in {'NaN': any(x['nan'] for x in X), 'silent': min(x['peak'] for x in X) < .01, 'peak': X[-1]['peak'] >= .9, 'length': not all((lo if not who else min(lo, .3) * .5) <= x['len'] <= hi for x in X), 'starts late': max(x['first'] for x in X) > .012, 'slow to speak': n not in SLOW and max(x['rise'] for x in X) > .05,
-                    'never ends': max(x['end'] for x in X) > -70, 'clicks': sum(x['spikes'] for x in X) > 0, 'offset': max(abs(x['dc']) for x in X) > .002, 'shrill': av(X, 'harsh') > .2 or av(X, 'centre') > 2100, 'lost on a phone': av(X, 'low') > (.4 if not who else .75)}.items() if c]
+                    'never ends': max(x['end'] for x in X) > -70, 'clicks': sum(x['spikes'] for x in X) > 0, 'offset': max(abs(x['dc']) for x in X) > .002, 'shrill': av(X, 'harsh') > .2 or av(X, 'centre') > 2100, 'lost on a phone': av(X, 'low') > (.4 if not who else .5)}.items() if c]
                 if f: ok(False, n + who + ': ' + ', '.join(f))
             if rp > (1.1 if w >= -16 else .9): ok(False, f'{n}: leans on the limiter ({rp:.2f})')
             if abs(a - w) > 1.2: ok(False, f'{n}: loudness {a:.1f}, wanted {w}')
-            if not (-9.5 < t - a < -5.8 and av(B, 'centre') < av(A, 'centre') * .85): ok(False, f"{n}: theirs should be quieter and duller ({t - a:.1f} dB, {av(B, 'centre'):.0f} against {av(A, 'centre'):.0f} Hz)")
+            if not (-8.5 < t - a < -5 and small > -10.5 and av(B, 'centre') < av(A, 'centre') * .88): ok(False, f"{n}: theirs should be quieter and duller, and not lost on a small speaker ({t - a:.1f} dB, {small:.1f} over 450 Hz, {av(B, 'centre'):.0f} against {av(A, 'centre'):.0f} Hz)")
         if TABLE: print(', '.join(f"{k}: [{v[0]:.3g}, {v[1]:g}, {v[2]:.3g}]" for k, v in new.items()))
-        else: ok(not bad, f"all {len(names)} effects: heard, right length, start at once, end, no clicks, not shrill, at the level wanted, and the other player's about 42% as loud and duller")
+        else: ok(not bad, f"all {len(names)} effects: heard, right length, start at once, end, no clicks, not shrill, at the level wanted, and the other player's about 47% as loud and duller")
         mus = {}
         for m in MUSIC:
             x = M('music:' + m, 60, {'raw': True}); mus[m] = x; print(f"music {m:6} raw peak {x['peak']:.3f}, average {x['all']:.1f} (want {MUSIC[m]}), loudest moment {x['phone']:.1f}, centre {x['centre']:.0f}, harsh {x['harsh']:.3f}, <250 {x['low']:.2f}, spikes {x['spikes']}, round after {J('m => SFX.loop(m)', m):.0f} s")
@@ -70,6 +70,12 @@ with sync_playwright() as p:
             f = [J('a => ring(...a)', [n, me, n]) for n in range(1, 12)]; st = [12 * math.log2(y / x) for x, y in zip(f, f[1:])]; pc = [round(69 + 12 * math.log2(x / 440)) % 12 for x in f]
             ok(min(st) > 1.4 and all(q in (5, 7, 9, 10, 0, 2, 4) for q in pc), ('your' if me else 'their') + ' pops climb, in the key of the tune: ' + ' '.join(f'{x:.0f}' for x in f) + ' Hz')
         same = [M('pop', .5, {'seed': s, 'raw': True}) for s in range(1, 9)]; ok(len({round(x['phone'], 2) for x in same}) > 5 and max(x['phone'] for x in same) - min(x['phone'] for x in same) < 3, f"no two pops quite alike ({min(x['phone'] for x in same):.1f} to {max(x['phone'] for x in same):.1f} dB)")
+        for n, ks in (('pop', (1, 2, 3, 4, 6, 9, 12)), ('home', (1, 3, 5)), ('pull', (1, 2, 3, 4)), ('tick', (10, 9, 3, 2, 1))):
+            for me in (True, False):
+                X = [[M(n, 2, {'raw': True, 'seed': s, 'n': k, 'me': me}) for s in range(1, 6)] for k in ks]; lv = [av(x, 'phone') for x in X]; w = WANT[n] + (0 if me else THEIRS)
+                ok(all(abs(q - w) < (2.2 if n != 'tick' or k > 3 else 5) for q, k in zip(lv, ks)) and all(av(x, 'centre') < 2150 and av(x, 'harsh') < .1 and max(y['peak'] for y in x) < .9 for x in X), f"{'your' if me else 'their'} {n}, n = {', '.join(map(str, ks))}: {' '.join(f'{q:.0f}' for q in lv)} dB, centre {' '.join(str(round(av(x, 'centre'))) for x in X)} Hz")
+        floor = min((v, n) for n, v in far.items() if n not in ('lift', 'tap', 'swap', 'tick'))
+        for m in ('play', 'rush'): ok(floor[0] - mus[m]['all'] > 7 and floor[0] > mus[m]['phone'] - 1.5, f"{m}: even the other player's quietest ({floor[1]}) stands {floor[0] - mus[m]['all']:.1f} dB over the music, {floor[0] - mus[m]['phone']:.1f} against its loudest moment")
         for m, x in mus.items():
             pops, fx = WANT['pop'], sorted(WANT.values())[len(WANT) // 2]
             ok(abs(x['all'] - MUSIC[m]) < 1.2 and x['spikes'] == 0 and x['phone'] < pops - 2.5 and x['all'] < fx - 11, f"{m}: {fx - x['all']:.0f} dB under a middling effect, and its loudest moment {pops - x['phone']:.1f} dB under a pop")

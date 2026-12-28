@@ -26,7 +26,7 @@ const UI = (() => {
       + (NET.canNear ? `<button class="b wide${back || !P.learned ? ' plain' : ''} row" data-act="near">${icon('c0')}<span>Nearby<small>Two devices in the same room, no internet</small></span></button>` : '')
       + `<button class="b${NET.canNear ? ' mint' : back || !P.learned ? ' mint wide' : ' wide'} row" data-act="online">${icon('c3')}<span>Online<small>${NET.canNear ? 'With a code' : 'Two devices, joined by a code'}</small></span></button>`
       + `<button class="b plain row" data-act="duo">${icon('c4')}<span>Same device<small>One end each</small></span></button>`
-      + `<button class="b plain${NET.canNear ? ' wide' : ''} row" data-act="solo">${icon('c2')}<span>Practice<small>${NET.canNear ? 'Against the computer' : 'With the computer'}</small></span></button>`;
+      + `<button class="b plain${NET.canNear ? ' wide' : ''} row" data-act="solo">${icon('c2')}<span>Practice<small>${NET.canNear ? 'Against the computer' : 'On your own'}</small></span></button>`;
     show('home');
   }
 
@@ -128,9 +128,10 @@ const UI = (() => {
   // ----- each frame -----
   let winding = 0, sel = [0, 0], lastAct = [0, 0], hint = null, hintAt = 0, reacts = [0, 0], tune = '';
   function sound(e) {
+    if (e.e === 'yank' && e.p === me && S.mode !== 'duo') { if ((P.yanked || 0) < 3) { P.yanked = (P.yanked || 0) + 1; save(); } $('#tip').classList.remove('on'); }
     const duo = S.mode === 'duo', mine = duo || e.p === me, k = { me: mine };
     if (e.e === 'swap') SFX.play('swap', k); else if (e.e === 'match') SFX.play('pop', { n: e.n, me: mine }); else if (e.e === 'made' || e.e === 'roll' || e.e === 'fizz' || e.e === 'swirl' || e.e === 'yank') SFX.play(e.e, k); else if (e.e === 'pull') SFX.play('pull', { n: e.n, me: mine });
-    else if (e.e === 'full') { if (mine) { SFX.play('full', k); if (e.n === 0 && !lesson && !duo) tip('Your arm is full. <b>Swipe a mallow</b> to yank it two rows.', 3400, e.p); } } else if (e.e === 'home') SFX.play(e.gold ? 'gold' : 'home', { n: e.n, me: mine }); else if (e.e === 'arrive') { if (e.gold) SFX.play('golden'); }
+    else if (e.e === 'full') { if (mine) { SFX.play('full', k); if (!lesson && !duo && (P.yanked || 0) < 3) tip('Your arm is full. <b>Swipe a mallow</b> to yank it toward you.', 3400); } } else if (e.e === 'home') SFX.play(e.gold ? 'gold' : 'home', { n: e.n, me: mine }); else if (e.e === 'arrive') { if (e.gold) SFX.play('golden'); }
     else if (e.e === 'nope') { if (mine) SFX.play('nope', k); } else if (e.e === 'robbed') { if (mine) SFX.play('robbed', k); } else if (e.e === 'time') SFX.play('time'); else if (e.e === 'extra') { SFX.play('go'); tip('Level! The next mallow home wins.', 3000); } else if (e.e === 'shake') SFX.play('shuffle');
   }
   function tick() { requestAnimationFrame(tick); step(Date.now()); }

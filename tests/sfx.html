@@ -45,7 +45,7 @@ function spikes(a){ const d = new Float32Array(a.length); for (let i = 1; i < a.
   for (let i = 50; i < a.length - 50; i++) if (d[i] > .006){ let m = 0; for (let k = 4; k < 45 && d[i] > 5 * m; k++) m = Math.max(m, d[i - k], d[i + k]); if (d[i] > 5 * m){ n++; i += 45; } } return n; }
 async function measure(what, sec, opt){ const a = await SFX.render(what, sec, opt), nan = a.some(x => x !== x), hi = high(a, 250); let last = 0, first = -1, dc = 0;
   for (let i = 0; i < a.length; i++){ dc += a[i]; if (Math.abs(a[i]) > 1e-3){ last = i; if (first < 0) first = i; } } let top = 0; for (const x of a) top = Math.max(top, Math.abs(x)); let rise = 0; while (rise < a.length && Math.abs(a[rise]) < top * .5) rise++;
-  return {nan, spikes: spikes(a), peak: a.peak, phone: dB(loudest(hi, .125)), all: dB(rms(hi)), len: last / R, first: first / R, rise: rise / R, end: dB(rms(a, a.length - 2205)), dc: dc / a.length, ...colour(a)}; }
+  return {nan, spikes: spikes(a), peak: a.peak, phone: dB(loudest(hi, .125)), hard: dB(loudest(high(a, 450), .125)), all: dB(rms(hi)), len: last / R, first: first / R, rise: rise / R, end: dB(rms(a, a.length - 2205)), dc: dc / a.length, ...colour(a)}; }
 // the note a pop rings at: the strongest line between 300 and 2600 Hz once the burst is over
 async function ring(n, me, seed){ const a = await SFX.render('pop', .5, {n, me, seed, raw: true}), N = 8192, p = spectrum(a, Math.round(.045 * R), N); let b = 0; for (let k = Math.round(300 * N / R); k < 2600 * N / R; k++) if (p[k] > p[b]) b = k; return b * R / N; }
 // loudness every so often, and the sharpest jump between neighbouring samples, for the joins
