@@ -309,7 +309,9 @@ const E = (() => {
     const still = s.st[a] === IDLE && s.st[b] === IDLE && !holes(s, col(a)) && !holes(s, col(b));
     if (!still) { if (s.t >= q.until) drop(); return; }
     if (!near(a, b)) return drop();
-    const ok = fits(s, a, b); s.pend[p] = null;
+    // would it have matched? Also if it only fails because of a swap of theirs still on its way: nobody could have seen that coming
+    let ok = fits(s, a, b); s.pend[p] = null;
+    if (!ok) { const his = s.swaps.filter(w => w.p !== p && !w.back); his.forEach(w => exch(s, w.a, w.b)); ok = fits(s, a, b); his.forEach(w => exch(s, w.a, w.b)); }
     exch(s, a, b);
     slide(s, a, row(b), col(b), SWAP, T.swap); slide(s, b, row(a), col(a), SWAP, T.swap);
     s.swaps.push({ a, b, p, t1: s.t + T.swap, ok, back: 0 }); ev(s, 'swap', { p, i: b, id: s.id[b] });

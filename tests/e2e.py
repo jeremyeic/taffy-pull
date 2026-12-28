@@ -88,7 +88,8 @@ def t_swipes(b):
     check('the lesson ends', d.wait("document.querySelector('.pop h2')", 9)); check('and is remembered', d.ev('UI.P.learned')); d.tap('.pop [data-act=home]'); check('home again', d.wait("UI.where==='home'"))
 def t_same_device(b):
     d = Dev(b, 'Ann'); d.tap('[data-act=duo]'); d.tap('[data-act=startduo]'); check('one device, two ends', d.wait("S&&S.mode==='duo'&&S.playing()", 8)); cd = d.ctx.new_cdp_session(d.p)
-    q = d.ev("(()=>{const m=E.moves(S.live),p=m.find(([a,b])=>E.sideOf(a,b)===0),o=m.find(([a,b])=>E.sideOf(a,b)===1);return [p,o].map(x=>x&&x.map(i=>[E.row(i),E.col(i)]))})()")
+    # the two swaps furthest apart, so they aren't after the same candy (then only one of them can count)
+    q = d.ev("(()=>{const m=E.moves(S.live),h=k=>m.filter(([a,b])=>E.sideOf(a,b)===k),far=(x,y)=>Math.min(...x.flatMap(i=>y.map(j=>Math.max(Math.abs(E.row(i)-E.row(j)),Math.abs(E.col(i)-E.col(j)))))),[p,o]=h(0).flatMap(x=>h(1).map(y=>[x,y])).sort((u,v)=>far(...v)-far(...u))[0]||[];return [p,o].map(x=>x&&x.map(i=>[E.row(i),E.col(i)]))})()")
     if check('each half has a match', q[0] and q[1], q):
         P = [[d.at(*q[k][0]), d.at(*q[k][1])] for k in (0, 1)]; send = lambda t, f: cd.send('Input.dispatchTouchEvent', {'type': t, 'touchPoints': [{'x': P[k][0][0] + (P[k][1][0] - P[k][0][0]) * f, 'y': P[k][0][1] + (P[k][1][1] - P[k][0][1]) * f, 'id': k} for k in (0, 1)] if t != 'touchEnd' else []})
         n = d.ev('S.round.log.length'); send('touchStart', 0); send('touchMove', .3); send('touchMove', .9); send('touchEnd', 1); check('two fingers at once count for one player each', d.wait('S.live.pops[0]>0&&S.live.pops[1]>0', 3), d.ev('[S.live.pops,S.round.log]'))

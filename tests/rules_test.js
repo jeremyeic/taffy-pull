@@ -21,6 +21,19 @@ const FLAT = `abcdefa cdefabf efabcfe abcdefa cdeMabc efabcde abcdefa cdefabc ef
   const s = board(`abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcadfb cdeabbc efabade`); s.k[cell(8, 3)] = 1; s.k[cell(8, 2)] = 0; s.k[cell(5, 3)] = 4;
   const id = s.id[cell(4, 3)]; swipe(s, 1, [8, 2], [8, 3]); const e = settle(s, 40); ok(e.some(x => x.e === 'match' && x.p === 1) ? E.row(E.where(s, id)) === 4 : true, 'a match on the far side doesn’t move it');
 }
+{ // both swipe at the same moment, or one while the other's swap is on its way, and only one can have the candy: the other is too late, not stuck
+  let zero = 0, late = 0, stuck = 0, apart = 0;
+  for (let g = 0; g < 6000; g++) for (const gap of [0, 3]) {
+    const s = E.newRound({ seed: g * 31 + 7, halves: true }); for (let i = 0; i < 5; i++) E.step(s);
+    const m = E.moves(s), mv = [0, 1].map(p => m.find(([a, b]) => E.sideOf(a, b) === p)); if (!mv[0] || !mv[1]) continue; apart++;
+    const act = p => ({ p, a: s.id[mv[p][0]], b: s.id[mv[p][1]] }), later = act(1), all = [], f = g & 1; const A = [act(0), later];
+    if (gap) { E.step(s, [A[f]]); for (let i = 1; i < gap; i++) E.step(s); E.step(s, [A[1 - f]]); } else E.step(s, A);
+    for (let i = 0; i < 9; i++) { all.push(...s.ev); E.step(s); }
+    const got = [0, 1].map(p => all.some(e => e.e === 'match' && e.p === p)); if (got[0] && got[1]) continue;
+    zero++; const l = got[0] ? 1 : 0; if (all.some(e => e.e === 'robbed' && e.p === l)) late++; if (all.some(e => e.e === 'nope' && e.p === l)) stuck++;
+  }
+  ok(apart > 10000 && zero > 100 && late > 20 && !stuck, 'beaten in the same moment never sticks: ' + JSON.stringify({ apart, zero, late, stuck }));
+}
 { // sticky fingers: a swap that matches nothing goes back and holds that player only
   const s = board(FLAT); const a = s.id[cell(0, 0)]; swipe(s, 0, [0, 0], [0, 1]); const e = settle(s, 12); ok(e.some(x => x.e === 'nope') && s.id[cell(0, 0)] === a, 'a bad swap goes back');
   ok(s.stick[0] > s.t && s.stick[1] <= s.t, 'and sticks only their hands'); const t = s.t; E.step(s, [{ p: 0, a: s.id[0], b: s.id[1] }]); ok(!s.pend[0] && !s.swaps.length, 'stuck: nothing happens');
