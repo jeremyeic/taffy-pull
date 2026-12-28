@@ -89,7 +89,7 @@ const UI = (() => {
   function hud(s, now) {
     for (const p of [0, 1]) {
       const f = s.arm[p] >= s.cfg.arm, k = s.arm[p] + '/' + f; if (k === shownArm[p]) continue; shownArm[p] = k; const b = $('.bar.p' + p); if (!b) continue;
-      b.querySelector('u').style.width = Math.max(s.arm[p] ? 6 : 0, s.arm[p] / s.cfg.arm * 100) + '%'; b.classList.toggle('full', f); b.querySelector('.nm i').textContent = f ? (p === me || S.mode === 'duo' ? 'Swipe a mallow!' : 'Ready to yank') : p === me || S.mode === 'duo' ? 'Arm' : '';
+      b.querySelector('u').style.width = Math.max(s.arm[p] ? 6 : 0, s.arm[p] / s.cfg.arm * 100) + '%'; b.classList.toggle('full', f); b.querySelector('.nm i').textContent = f ? (p === me || S.mode === 'duo' ? 'Yank a mallow!' : 'Ready to yank') : p === me || S.mode === 'duo' ? 'Arm' : '';
     }
     const left = s.phase === 'play' ? Math.ceil((s.len - s.t) / E.TPS) : 0, t = lesson && !lesson.live ? '' : s.phase === 'play' ? `${left / 60 | 0}:${String(left % 60).padStart(2, '0')}` : s.phase === 'over' ? '' : s.phase === 'extra' ? 'Next!' : '0:00';
     if (t !== clockText) { clockText = t; document.querySelectorAll('.clock').forEach(c => { c.textContent = t; c.classList.toggle('rush', s.phase !== 'play' || left <= 20); }); if (s.phase === 'play' && left <= 10 && left > 0 && s.t > 60 && !lesson) SFX.play('tick', { n: left }); }
@@ -131,8 +131,9 @@ const UI = (() => {
     if (e.e === 'yank' && e.p === me && S.mode !== 'duo') { if ((P.yanked || 0) < 3) { P.yanked = (P.yanked || 0) + 1; save(); } $('#tip').classList.remove('on'); }
     const duo = S.mode === 'duo', mine = duo || e.p === me, k = { me: mine };
     if (e.e === 'swap') SFX.play('swap', k); else if (e.e === 'match') SFX.play('pop', { n: e.n, me: mine }); else if (e.e === 'made' || e.e === 'roll' || e.e === 'fizz' || e.e === 'swirl' || e.e === 'yank') SFX.play(e.e, k); else if (e.e === 'pull') SFX.play('pull', { n: e.n, me: mine });
-    else if (e.e === 'full') { if (mine) { SFX.play('full', k); if (!lesson && !duo && (P.yanked || 0) < 3) tip('Your arm is full. <b>Swipe a mallow</b> to yank it toward you.', 3400); } } else if (e.e === 'home') SFX.play(e.gold ? 'gold' : 'home', { n: e.n, me: mine }); else if (e.e === 'arrive') { if (e.gold) SFX.play('golden'); }
-    else if (e.e === 'nope') { if (mine) SFX.play('nope', k); } else if (e.e === 'robbed') { if (mine) SFX.play('robbed', k); } else if (e.e === 'time') SFX.play('time'); else if (e.e === 'extra') { SFX.play('go'); tip('Level! The next mallow home wins.', 3000); } else if (e.e === 'shake') SFX.play('shuffle');
+    else if (e.e === 'full') { if (mine) { SFX.play('full', k); if (!lesson && !duo && (P.yanked || 0) < 3) tip('Your arm is full. Swipe a mallow <b>toward you</b> to yank it.', 3400); } } else if (e.e === 'home') SFX.play(e.gold ? 'gold' : 'home', { n: e.n, me: mine }); else if (e.e === 'arrive') { if (e.gold) SFX.play('golden'); }
+    else if (e.e === 'carry') SFX.play('pull', { n: 1, me: mine });
+    else if (e.e === 'nope') { if (mine) { SFX.play('nope', k); if (e.m && !duo && (P.mal || 0) < 2) { P.mal = (P.mal || 0) + 1; save(); tip('A mallow swaps when the candy it trades with <b>makes a match</b>.', 3000); } } } else if (e.e === 'robbed') { if (mine) SFX.play('robbed', k); } else if (e.e === 'time') SFX.play('time'); else if (e.e === 'extra') { SFX.play('go'); tip('Level! The next mallow home wins.', 3000); } else if (e.e === 'shake') SFX.play('shuffle');
   }
   function tick() { requestAnimationFrame(tick); step(Date.now()); }
   function step(now) {
@@ -161,10 +162,15 @@ const UI = (() => {
   const seatFor = (x, y) => S.mode === 'duo' ? (DRAW.half(x, y) ? 0 : 1) : me;
   function swap(p, idA, idB) { sel[p] = 0; lastAct[p] = Date.now(); hint = null; if (!S.playing()) return; if (S.mode === 'duo') { const a = E.where(S.live, idA), b = E.where(S.live, idB), q = a < 0 || b < 0 ? 2 : E.sideOf(a, b); if (q < 2) p = q; }   // one device: whose half the swap is in; along the middle row, whose side the finger was on
     if (S.live.stick[p] > S.live.t) return; S.act(p, { a: idA, b: idB }); }
-  function yank(p, id) { const s = S.live; sel[p] = 0; lastAct[p] = Date.now(); if (!S.playing()) return; if (s.arm[p] < s.cfg.arm) { const b = $('.bar.p' + p); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); if (S.mode !== 'duo') tip('Mallows don’t swap. Pop candies to fill your arm, then you can yank one.', 2600); SFX.play('robbed', { me: true }); return; } S.act(p, { y: id }); }
+  function yank(p, id) { sel[p] = 0; lastAct[p] = Date.now(); if (S.playing()) S.act(p, { y: id }); }
+  // From place i to its neighbor j: a mallow moved toward your end with a full arm is a yank, anything else a swap.
+  function trade(p, i, j) {
+    const s = S.live; if (E.isMallow(s.k[i]) && E.col(i) === E.col(j)) { const end = E.row(j) > E.row(i) ? 0 : 1; if ((S.mode === 'duo' || end === p) && s.arm[end] >= s.cfg.arm) return yank(end, s.id[i]); }
+    if (s.k[j] !== E.EMPTY) swap(p, s.id[i], s.id[j]);
+  }
   fx.addEventListener('pointerdown', e => {
     e.preventDefault(); $('#faces').classList.remove('on'); if (!S || !S.live) return; const [x, y] = spot(e), t = DRAW.pick(x, y); if (!t) return; const p = seatFor(x, y), s = S.live; try { fx.setPointerCapture(e.pointerId); } catch (_) {}
-    if (sel[p] && sel[p] !== t.id && S.playing()) { const a = E.where(s, sel[p]), b = E.where(s, t.id); if (a >= 0 && b >= 0 && E.near(a, b) && !E.isMallow(s.k[a]) && !E.isMallow(s.k[b])) { swap(p, sel[p], t.id); hold.set(e.pointerId, { used: true, p }); return; } }
+    if (sel[p] && sel[p] !== t.id && S.playing()) { const a = E.where(s, sel[p]), b = E.where(s, t.id); if (a >= 0 && b >= 0 && E.near(a, b)) { trade(p, a, b); sel[p] = 0; hold.set(e.pointerId, { used: true, p }); return; } }
     const again = sel[p] === t.id; sel[p] = t.id; S.finger(p, t.id); hold.set(e.pointerId, { p, id: t.id, x, y, again }); if (S.playing()) SFX.play('lift', { me: true });
   });
   fx.addEventListener('pointermove', e => {
@@ -172,21 +178,20 @@ const UI = (() => {
     h.used = true; const s = S.live, i = E.where(s, h.id); S.finger(h.p, 0); if (i < 0) { sel[h.p] = 0; return; }
     let du = 0, dv = 0; if (G.side) { if (Math.abs(dx) > Math.abs(dy)) du = -Math.sign(dx); else dv = Math.sign(dy); } else if (Math.abs(dy) > Math.abs(dx)) du = Math.sign(dy); else dv = Math.sign(dx);
     const r = E.row(i) + (me ? -du : du), c = E.col(i) + (me ? -dv : dv);
-    if (E.isMallow(s.k[i])) { const p = S.mode === 'duo' && du ? (du > 0 ? 0 : 1) : h.p; sel[h.p] = 0; return yank(p, h.id); }
-    if (r < 0 || r >= E.H || c < 0 || c >= E.W) { sel[h.p] = 0; return; } const j = E.cell(r, c); if (s.k[j] === E.EMPTY) { sel[h.p] = 0; return; }
-    if (E.isMallow(s.k[j])) return yank(h.p, s.id[j]); swap(h.p, h.id, s.id[j]);
+    sel[h.p] = 0; if (r >= 0 && r < E.H && c >= 0 && c < E.W) trade(h.p, i, E.cell(r, c));
   });
   const up = e => { const h = hold.get(e.pointerId); if (!h) return; hold.delete(e.pointerId); if (S && !h.used) { S.finger(h.p, 0); if (h.again) sel[h.p] = 0; } };
   for (const n of ['pointerup', 'pointercancel']) fx.addEventListener(n, up);
   for (const n of ['touchstart', 'touchmove', 'gesturestart', 'dblclick']) $('#table').addEventListener(n, e => { if (e.cancelable && e.target === fx) e.preventDefault(); }, { passive: false });
 
-  // ----- the lesson: four boards, hands on -----
+  // ----- the lesson: small boards, hands on -----
   let lesson = null;
   const deal = (rows, o = {}) => { const s = E.newRound({ seed: 11 }); rows.split(' ').forEach((l, r) => [...l].forEach((ch, c) => { const i = E.cell(r, c); s.sp[i] = 0; s.k[i] = ch === 'M' ? E.MALLOW : 'abcdef'.indexOf(ch); })); s.len = 1e8; s.still = 1; if (o.arm) s.arm[0] = s.cfg.arm; return s; };
   const LESSON = [
     { rows: 'abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcdefa cdafabc aabbcde', lit: [[7, 2], [8, 2]], text: 'Swipe a candy onto its neighbor. Three alike in a line pop, and those columns slide <b>toward you</b>.', done: 'match' },
     { rows: 'abcdefa cdefabc efabcde abcdefa cdeMabc efaacde abcaefa cdefabc efabcde', lit: [[7, 3], [7, 4]], text: 'That’s a mallow, and you want it. Pop the candies <b>between it and you</b>.', done: 'pull' },
     { rows: 'abcdefa cdefabc efabcde abcdefa cdefabc efabcde abcdefa cdaMabc eabacde', lit: [[7, 2], [8, 2]], text: 'So close! Pop the candy under it to bring it <b>home</b>.', done: 'home' },
+    { rows: 'abcdefa cdefabc efabcde abcdefa cdeMabc efaecde abceefa cdefabc efabcde', lit: [[4, 3], [4, 2]], text: 'Mallows swap too, <b>even sideways</b>, if the candy makes a match. Swipe this one onto its neighbor.', done: 'carry' },
     { rows: 'abcdefa cdefabc efabcde abcdefa cdefabc efabcde abcMefa cdefabc efabcde', arm: 1, mal: 1, text: 'Every pop fills your arm. It’s full now, so <b>swipe the mallow itself</b> toward you.', done: 'home' },
     { rows: 'abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcdefa cdafabc aabbcde', lit: [], live: 1, text: 'The other player pulls too, at the same time. Beat <b>Sprout</b> to two mallows.' },
   ];
@@ -211,7 +216,8 @@ const UI = (() => {
     <p>You sit at opposite ends of one slab and both swipe at once. Bring five mallows to your pan first, or have more after two minutes.</p>
     ${g('c0', 'Match three', 'Swipe a candy onto its neighbor. They pop, and those columns slide toward whoever popped them. Candies come in from the far end.')}
     ${g('mallow', 'Pull a mallow', 'Pop the candies between it and you, or right beside it. The other player’s pops drag it back.')}
-    ${g('yank', 'Yank', 'Every pop fills your arm. When it’s full, swipe a mallow: two rows toward you, at once. If you’re two behind, your arm fills faster.')}
+    ${g('mallow', 'Swap a mallow', 'It trades places with a candy beside, above or below it, as long as the candy makes a match. Sideways, it changes column.')}
+    ${g('yank', 'Yank', 'Every pop fills your arm. When it’s full, swipe a mallow toward you: two rows, at once. If you’re two behind, your arm fills faster.')}
     ${g('goo', 'Sticky fingers', 'A swap that matches nothing sticks your hands for a second. If they beat you to it, it doesn’t.')}
     <h3>Specials</h3><p>They stay on the slab, and <b>either of you</b> can set them off. Swap two together for something bigger.</p>
     ${g('pin', 'Rolling pin', 'Four in a line. Pops its whole row.')}${g('fizz', 'Fizz', 'An L or a T. Pops everything around it.')}${g('swirl', 'Swirl', 'Five in a line. Swap it with a candy to pop every one of that color.')}

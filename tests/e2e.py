@@ -74,18 +74,30 @@ def t_nearby(b):
 def t_swipes(b):
     d = Dev(b, 'Ann'); d.ev('UI.acts.learn()'); d.wait('S&&S.live&&UI.lesson'); time.sleep(.4)
     d.swipe((0, 0), (0, 1)); check('a swipe that matches nothing sticks your hands', d.wait('S.live.stick[0]>S.live.t', 2)); check('and the candies go back', d.wait('E.quiet(S.live)', 3)); time.sleep(1.1)
-    for n, (a, c) in enumerate([((7, 2), (8, 2)), ((7, 4), (7, 3)), ((8, 2), (7, 2)), ((6, 3), (7, 3))]):
+    for n, (a, c) in enumerate([((7, 2), (8, 2)), ((7, 4), (7, 3)), ((8, 2), (7, 2)), ((4, 3), (4, 2)), ((6, 3), (7, 3))]):
         d.wait(f'UI.lesson&&UI.lesson.n==={n}', 6); time.sleep(.5)
         if n == 1:                                                         # two taps do the same as a swipe
             for q in (a, c): x, y = d.at(*q); d.p.mouse.click(x, y); time.sleep(.12)
         else: d.swipe(a, c)
         check(f'lesson step {n + 1} done by hand', d.wait(f'UI.lesson&&UI.lesson.n==={n + 1}', 7), d.ev('UI.lesson&&UI.lesson.n'))
+    # a full arm: toward you is a yank, sideways is still a swap (nothing matches here, so it comes back and the arm stays full)
     d.wait('S.playing()', 5); d.ev('S.live.goal=[1,5],S.live.arm[0]=30,0'); r, c = d.ev("(()=>{const i=[...S.live.k].findIndex(k=>k===8);return [E.row(i),E.col(i)]})()"); d.swipe((r, c), (r + 1, c)); check('swiping a mallow with a full arm yanks it', d.wait('S.live.yanks[0]===1', 3)); d.ev('S.live.arm[0]=30,0'); time.sleep(.8)
     for _ in range(3):
         d.ev('S.live.arm[0]=30,0'); q = d.ev("(()=>{const i=[...S.live.k].findIndex((k,i)=>k===8&&E.row(i)>4);return i<0?null:[E.row(i),E.col(i)]})()")
         if not q: break
-        d.swipe(tuple(q), (q[0] - 1, q[1])); time.sleep(.8)
+        d.swipe(tuple(q), (q[0] + 1, q[1])); time.sleep(.8)
     check('the lesson ends', d.wait("document.querySelector('.pop h2')", 9)); check('and is remembered', d.ev('UI.P.learned')); d.tap('.pop [data-act=home]'); check('home again', d.wait("UI.where==='home'"))
+def t_mallows(b):
+    # a board of its own: mallow at (4,3), its left neighbor matches below it
+    d = Dev(b, 'Ann'); BOARD = "abcdefa cdefabc efabcde abcdefa cdeMabc efaecde abceefa cdefabc efabcde"
+    def fresh(arm): d.ev("(()=>{UI.lesson.n=5;UI.lesson.next=0;const s=E.newRound({seed:11});'%s'.split(' ').forEach((l,r)=>[...l].forEach((ch,c)=>{const i=E.cell(r,c);s.sp[i]=0;s.k[i]=ch==='M'?E.MALLOW:'abcdef'.indexOf(ch)}));s.len=1e8;s.still=1;s.arm[0]=%d;UI.S.lab(s,Date.now()-50);window.__m=s.id[E.cell(4,3)];return 0})()" % (BOARD, arm)); time.sleep(.25)
+    d.ev('UI.acts.learn()'); d.wait('S&&S.live&&UI.lesson'); time.sleep(.4); at = lambda: d.ev("(()=>{const i=E.where(S.live,__m);return i<0?null:[E.row(i),E.col(i)]})()")
+    fresh(0); d.swipe((4, 3), (4, 2)); time.sleep(1.4); check('a mallow swiped sideways changes column', (at() or [0, 0])[1] == 2, at())
+    fresh(0); d.swipe((4, 2), (4, 3)); time.sleep(1.4); check('and so does a candy swiped into it', (at() or [0, 0])[1] == 2, at())
+    fresh(0); [(d.p.mouse.click(*d.at(*q)), time.sleep(.12)) for q in ((4, 3), (4, 2))]; time.sleep(1.4); check('two taps do it too', (at() or [0, 0])[1] == 2, at())
+    fresh(0); d.swipe((4, 3), (5, 3)); time.sleep(.7); check('no match, no full arm: it comes back', at() == [4, 3] and d.ev('S.live.yanks[0]') == 0, at())
+    fresh(30); d.swipe((4, 3), (4, 2)); time.sleep(1.4); check('with a full arm sideways still swaps', (at() or [0, 0])[1] == 2 and d.ev('S.live.yanks[0]') == 0, (at(), d.ev('S.live.yanks[0]')))
+    fresh(30); d.swipe((4, 3), (5, 3)); time.sleep(1); check('and toward you yanks', d.ev('S.live.yanks[0]') == 1 and at() == [6, 3], (at(), d.ev('S.live.yanks[0]')))
 def t_same_device(b):
     d = Dev(b, 'Ann'); d.tap('[data-act=duo]'); d.tap('[data-act=startduo]'); check('one device, two ends', d.wait("S&&S.mode==='duo'&&S.playing()", 8)); cd = d.ctx.new_cdp_session(d.p)
     # the two swaps furthest apart, so they aren't after the same candy (then only one of them can count)

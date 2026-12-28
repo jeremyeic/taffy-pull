@@ -10,14 +10,15 @@ An original game: its rules, characters, candies, words, music and sounds are it
 ## A round
 - **Match** three or more: they pop, and the column slides toward whoever made the match. New candies come in from the far end,
   so only candies popped *between you and a mallow* bring it closer.
+- **Swap a mallow** with a candy next to it, sideways too, as long as the candy makes a match.
 - **Bigger matches** leave a special for either player to set off: four in a line a rolling pin, an L or T a fizz, five a swirl.
-- **Yank:** every candy you pop fills your arm. When it's full, swipe a mallow and drag it two rows.
+- **Yank:** every candy you pop fills your arm. When it's full, swipe a mallow toward you and drag it two rows.
 - **Sticky fingers:** a swap that matches nothing sticks your hands for a moment.
 - Two minutes, best of three. A golden mallow worth two turns up near the end. Rounds after the first can bring a twist.
 
 ## Ways to play
 Two devices online with a code, two devices nearby without internet (in the Pocket Table app), one device lying flat with a
-player at each end, and practice against four computer players. There's a five-step lesson, and a head start for uneven pairs.
+player at each end, and practice against four computer players. There's a six-step lesson, and a head start for uneven pairs.
 
 ## Work on it
 `src/` is the source. `python3 build.py` writes `index.html`, `sw.js` and the manifest at the root, which GitHub Pages serves

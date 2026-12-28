@@ -19,7 +19,7 @@ for (let g = 0; g < GAMES; g++) {
       if (e.e === 'made') { maker[e.id] = e.p; o['m' + e.what]++; }
       if (e.e === 'roll' || e.e === 'fizz') if (maker[e.id] !== undefined && maker[e.id] !== e.p) o.stolen++;
       if (e.e === 'match') { all += e.cells.length; if (!e.mine) casc += e.cells.length; for (const c of e.cells) lastPull['m' + E.col(c)] = e.mine ? 'swap' : 'casc'; }
-      if (e.e === 'pull' || e.e === 'yank') {
+      if (e.e === 'pull' || e.e === 'yank' || e.e === 'carry' && e.n > 0) {
         if (dir[e.id] !== undefined && dir[e.id] !== e.p) o.turns++; dir[e.id] = e.p; lastPull[e.id] = e.e === 'yank' ? 'yank' : lastPull['m' + E.col(e.i)];
         const rr = E.row(e.i); if (edge[e.id] !== undefined && edge[e.id] !== e.p) { o.saves++; delete edge[e.id]; } if (rr === 1) edge[e.id] = 1; if (rr === 7) edge[e.id] = 0;
       }

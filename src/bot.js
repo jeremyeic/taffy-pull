@@ -26,13 +26,14 @@ const BOT = (() => {
   }
   // How good is it for player p?
   function worth(s, p, a, b, plan) {
-    const hit = pops(s, a, b), d = toward(p); let v = hit.size * .12;
+    const hit = pops(s, a, b), d = toward(p), k = s.k; let v = hit.size * .12;
     if (plan <= 0) return v;
-    for (let i = 0; i < N; i++) if (isMallow(s.k[i])) {
-      let n = 0; for (let r = row(i) + d; r >= 0 && r < H; r += d) if (hit.has(E.cell(r, col(i)))) n++;
+    const at = i => k[i === a ? b : i === b ? a : i];                  // the board with the two changed over
+    for (let i = 0; i < N; i++) if (isMallow(at(i))) {
+      let n = i === a ? (row(a) - row(b)) * d : i === b ? (row(b) - row(a)) * d : 0; const own = n; for (let r = row(i) + d; r >= 0 && r < H; r += d) if (hit.has(E.cell(r, col(i)))) n++;
       if (s.cfg.nudge && ((col(i) > 0 && hit.has(i - 1)) || (col(i) < W - 1 && hit.has(i + 1)))) n++;
       if (!n) continue;
-      const left = Math.abs(homeRow(p) - row(i)), theirs = H - 1 - left, gold = s.k[i] === E.GOLD ? 2 : 1;
+      const left = Math.abs(homeRow(p) - row(i)) + own, theirs = H - 1 - left, gold = at(i) === E.GOLD ? 2 : 1;      // as it was before the swap
       let g = Math.min(n, left) * 1;
       if (plan > 1) { if (n >= left) g += 4; else g += (4 - Math.min(4, left - n)) * .5; if (theirs <= 2) g += 2.2; }
       v += g * gold;

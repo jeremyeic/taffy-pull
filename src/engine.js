@@ -75,16 +75,19 @@ const E = (() => {
   // Would changing these two places make a match, as the board stands (still falling candies count as landed)?
   function fits(s, a, b) {
     const x = s.k[a], y = s.k[b];
-    if (isMallow(x) || isMallow(y) || x === EMPTY || y === EMPTY) return false;
-    if (x === SWIRL || y === SWIRL) return true;
-    if (s.sp[a] && s.sp[b]) return true;
-    if (x === y) return false;
+    if (x === EMPTY || y === EMPTY) return false;
+    if (isMallow(x) || isMallow(y)) { if (!isCandy(x) && !isCandy(y)) return false; }     // a mallow changes places with a candy, if that candy makes a match
+    else {
+      if (x === SWIRL || y === SWIRL) return true;
+      if (s.sp[a] && s.sp[b]) return true;
+      if (x === y) return false;
+    }
     const look = (i, k) => {
       const r = row(i), c = col(i), same = (r2, c2) => { if (r2 < 0 || r2 >= H || c2 < 0 || c2 >= W) return false; const j = cell(r2, c2); const v = j === a ? y : j === b ? x : s.k[j]; return v === k && s.st[j] !== POP; };
       let n = 1; for (let d = 1; same(r, c + d); d++) n++; for (let d = 1; same(r, c - d); d++) n++; if (n >= 3) return true;
       n = 1; for (let d = 1; same(r + d, c); d++) n++; for (let d = 1; same(r - d, c); d++) n++; return n >= 3;
     };
-    return look(a, y) || look(b, x);
+    return isCandy(y) && look(a, y) || isCandy(x) && look(b, x);
   }
   function moves(s) {
     const out = [];
@@ -118,14 +121,17 @@ const E = (() => {
       if (s.st[i] === POP) { s.k[i] = EMPTY; s.sp[i] = 0; s.st[i] = IDLE; }
       else if (s.st[i] === FALL) { s.st[i] = IDLE; fresh.set(i, 2); }
     }
-    if (fresh.size) homes(s, fresh);
+    if (fresh.size) homes(s, fresh, 2);
     if (fresh.size) match(s, fresh, done);
+    for (const w of done) if (w.hit) for (const [i, o] of [[w.a, w.b], [w.b, w.a]]) if (isMallow(s.k[i])) {      // a mallow that was swapped, now that the swap counts
+      ev(s, 'carry', { p: w.p, i, id: s.id[i], n: (row(i) - row(o)) * toward(w.p) }); homes(s, new Map([[i, 1]]), 1);
+    }
     for (const w of done) if (!w.hit) {                               // nothing matched: back they go
       exch(s, w.a, w.b);
       slide(s, w.a, row(w.b), col(w.b), SWAP, T.back); slide(s, w.b, row(w.a), col(w.a), SWAP, T.back);
       s.swaps.push({ a: w.a, b: w.b, p: w.p, t1: s.t + T.back, back: 1 });
       if (w.ok) ev(s, 'robbed', { p: w.p, i: w.b, id: s.id[w.b] });
-      else { s.stick[w.p] = s.t + T.stick; s.pend[w.p] = null; ev(s, 'nope', { p: w.p, i: w.b, id: s.id[w.b] }); }
+      else { s.stick[w.p] = s.t + T.stick; s.pend[w.p] = null; ev(s, 'nope', { p: w.p, i: w.b, id: s.id[w.b], m: isMallow(s.k[w.a]) || isMallow(s.k[w.b]) }); }
     }
     for (let c = 0; c < W; c++) if (holes(s, c) && !busy(s, c)) collapse(s, c);
     if (s.tugs.length) s.tugs = s.tugs.filter(x => {
@@ -147,9 +153,9 @@ const E = (() => {
     return s;
   }
 
-  // Mallows that have landed at an end are home.
-  function homes(s, fresh) {
-    for (const i of fresh.keys()) if (isMallow(s.k[i]) && (row(i) === 0 || row(i) === H - 1)) {
+  // Mallows that have landed at an end are home. how: 2 pulled there, 1 swapped there (which has to match first).
+  function homes(s, fresh, how) {
+    for (const [i, h] of fresh) if (h === how && isMallow(s.k[i]) && (row(i) === 0 || row(i) === H - 1)) {
       const p = row(i) === 0 ? 1 : 0, gold = s.k[i] === GOLD;
       s.score[p] += gold ? 2 : 1;
       ev(s, 'home', { p, i, id: s.id[i], gold, n: s.score[p] });
@@ -165,7 +171,7 @@ const E = (() => {
     const blasts = [];
     for (const w of done) {
       const { a, b, p } = w, A = s.k[a], B = s.k[b];
-      if (A === SWIRL || B === SWIRL) {
+      if ((A === SWIRL || B === SWIRL) && !isMallow(A) && !isMallow(B)) {
         w.hit = true; const colors = [];
         if (A === SWIRL && B === SWIRL) colors.push(...common(s).slice(0, 2)); else colors.push(A === SWIRL ? B : A);
         const all = []; for (let i = 0; i < N; i++) if (colors.includes(s.k[i]) && s.st[i] === IDLE) all.push(i);
@@ -284,11 +290,12 @@ const E = (() => {
     if (s.spawnAt.length && s.spawnAt[0] <= s.t && s.phase !== 'closing' && place(MALLOW)) s.spawnAt.shift();
   }
 
-  // Pull the mallow at i up to n rows toward player p; the candies it passes move up past it. Says how far it went.
+  // Pull the mallow at i up to n rows toward player p; the candies it passes move up past it, a mallow in the way is pushed along. Says how far it went.
   function drag(s, i, p, n, dur) {
     const c = col(i), d = toward(p), from = new Map(); n = Math.min(n, Math.abs(homeRow(p) - row(i))); if (n <= 0) return 0;
     for (let r = 0; r < H; r++) from.set(s.id[cell(r, c)], r);
-    for (let x = 0, at = i; x < n; x++, at += d * W) exch(s, at, at + d * W);
+    const shift = at => { const to = at + d * W; if (row(at) === homeRow(p) || isMallow(s.k[to]) && !shift(to)) return false; exch(s, at, to); return true; };
+    let x = 0; while (x < n && shift(i + x * d * W)) x++; n = x; if (!n) return 0;
     for (let r = 0; r < H; r++) { const j = cell(r, c), f = from.get(s.id[j]); if (f !== r) { slide(s, j, f, c, FALL, dur); s.by[j] = p; } }
     return n;
   }
@@ -305,7 +312,7 @@ const E = (() => {
       return;
     }
     const a = where(s, q.a), b = where(s, q.b);
-    if (a < 0 || b < 0 || isMallow(s.k[a]) || isMallow(s.k[b])) return drop();
+    if (a < 0 || b < 0 || isMallow(s.k[a]) && isMallow(s.k[b])) return drop();
     const still = s.st[a] === IDLE && s.st[b] === IDLE && !holes(s, col(a)) && !holes(s, col(b));
     if (!still) { if (s.t >= q.until) drop(); return; }
     if (!near(a, b)) return drop();

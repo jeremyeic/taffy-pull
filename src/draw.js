@@ -106,6 +106,7 @@ const DRAW = (() => {
     else if (e.e === 'swirl') { const [x, y] = at(e.i); e.cells.slice(0, 24).forEach((i, k) => { const [a, b] = at(i); rings.push({ beam: 1, x, y, a, b, color: CRUMB[e.color] || COL[p], t: now + k * 6, life: 320 }); }); jolt = Math.max(jolt, .8); }
     else if (e.e === 'made') { const [x, y] = at(e.i); rings.push({ x, y, r0: C * .7, r1: C * .4, color: '#fff', t: now, life: 300, w: C * .12 }); }
     else if (e.e === 'yank') { jolt = 1; const [x, y] = at(e.i); say('Yank!', x, y - C * .98 * (G.side ? 1 : mineUp), COL[p], now, .58); crumbs(x, y, CREAM, 10, now); }
+    else if (e.e === 'carry') { const [x, y] = at(e.i); rings.push({ x, y, r0: C * .5, r1: C * .82, color: COL[p], t: now, life: 300, w: C * .1 }); crumbs(x, y, CREAM, 6, now, .8); }
     else if (e.e === 'nope') { goo = { id: e.id, p, i: e.i, t: now }; }
     else if (e.e === 'robbed') { const [x, y] = at(e.i); if (me === null || p === me) say('Too late!', x, y, COCOA, now, .4); }
     else if (e.e === 'home') {
@@ -147,13 +148,15 @@ const DRAW = (() => {
     for (const w of late) if (isMallow(s.k[w.i])) mallow(s, w, now, o);
     marks(s, now, o); fly(now, dt);
   }
-  // the ropes: from each pan to the mallow in that column, thinner the further they stretch
+  // the ropes: from each pan to the mallows in that column, thinner the further they stretch
   function ropes(s, now, o) {
     const C = G.C;
     for (const w of shown.values()) {
       const k = s.k[w.i]; if (!isMallow(k)) continue;
       for (const e of [0, 1]) {                                        // e 1: my end
-        const p = e ? view : 1 - view, u0 = e ? w.u : -PV, u1 = e ? 9 + PV : w.u, len = u1 - u0; if (len <= .1) continue;
+        const p = e ? view : 1 - view; let u0 = e ? w.u : -PV, u1 = e ? 9 + PV : w.u;
+        for (const x of shown.values()) if (x !== w && isMallow(s.k[x.i]) && Math.abs(x.v - w.v) < .5) { if (e && x.u > w.u) u1 = Math.min(u1, (x.u + w.u) / 2); if (!e && x.u < w.u) u0 = Math.max(u0, (x.u + w.u) / 2); }     // two in a column: they meet half way
+        const len = u1 - u0; if (len <= .1) continue;
         const [x, y, ww, hh] = span(u0, w.v - .5, u1, w.v + .5); X.globalAlpha = .13; X.fillStyle = COL[p]; X.fillRect(x, y, ww, hh); X.globalAlpha = 1;
         const wd = C * clamp(.42 - len * .017, .2, .42), wob = calm ? 0 : Math.sin(now * .03 + w.v) * C * .03 * (s.st[w.i] === FALL ? 1 : 0), t = strand(p), pat = strandPat(p), z = wd / 64;
         const m = new DOMMatrix(), [cx, cy] = xy(w.u, w.v);
@@ -202,7 +205,7 @@ const DRAW = (() => {
       for (const [c, lw] of [[CREAM, .2], [COL[q], .11]]) { X.strokeStyle = c; X.lineWidth = C * lw; X.beginPath(); X.moveTo(-C * .17, -C * .07); X.lineTo(0, C * .1); X.lineTo(C * .17, -C * .07); X.stroke(); } X.restore();
     }
     X.save(); X.translate(x, y); X.scale(sx, sy); X.drawImage(im, -z / 2, -z / 2, z, z);
-    const sel = o.sel[0] === id || o.sel[1] === id, m = moving || sel ? 'wow' : near > 7 ? 'grin' : 'calm', bl = !moving && (now + id * 811) % 3700 < 130, idle = calm ? 0 : Math.sin(now * .0007 + id * 2) * .7;
+    const sel = o.sel[0] === id || o.sel[1] === id, m = moving || sel || s.st[i] === SWAP ? 'wow' : near > 7 ? 'grin' : 'calm', bl = !moving && (now + id * 811) % 3700 < 130, idle = calm ? 0 : Math.sin(now * .0007 + id * 2) * .7;
     face(X, 0, k === GOLD ? C * .13 : C * .02, z * .8, m, G.side ? -dir : idle, G.side ? 0 : dir * .9, bl); X.restore();
   }
   // the pans: who is home, out of how many

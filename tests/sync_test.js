@@ -24,7 +24,7 @@ for (let g = (typeof FROM === 'number' ? FROM : 0), g1 = g + N; g < g1; g++) {
         if (L.t - prev[i] > 6 && prev[i] > 0 && !s.fresh) { sums.leaps++; if (L.t - prev[i] > 20 && !s.stats.desyncs) ok(false, `match ${g} jumped ${L.t - prev[i]} steps`); } s.fresh = 0; prev[i] = L.t;
         if (s.playing() && L.t >= next[i]) { const m = BOT.choose(L, i, 1 + (g + i) % 3, rnd); if (m) { s.act(i, m); next[i] = L.t + 18 + rnd() * 40 | 0; } else next[i] = L.t + 6; }
         if (next[i] > L.t + 90) next[i] = L.t;
-        const o = s.over(); if (o && !results[i][s.match.k]) { results[i][s.match.k] = o.p + o.how + o.t + '.' + E.hash(s.base); if (i === 0) sums.rounds++; }
+        const o = s.over(), rid = s.match.k + '#' + s.match.u; if (o && !results[i][rid]) { results[i][rid] = o.p + o.how + o.t + '.' + E.hash(s.base); if (i === 0) sums.rounds++; }
       }
       if (s.status(now) !== 'alone' && !s.isReady(i) && (!L || s.over()) && s.champion() < 0 && rnd() < .05) s.ready(i);
       if (rough && L && !s.over()) {
@@ -42,8 +42,9 @@ for (let g = (typeof FROM === 'number' ? FROM : 0), g1 = g + N; g < g1; g++) {
   const tag = `match ${g} (lag ${lag}, jitter ${jit | 0}, lost ${drop}${rough ? ', rough' : ''})`;
   ok(end, tag + ' finishes: ' + JSON.stringify([S[0].match, S[1].match, S[0].live && S[0].live.t, S[1].live && S[1].live.t, S[0].stats, S[1].stats, S[0].status(clockOf(0)), S[1].status(clockOf(1)), S[0].paused, S[1].paused]));
   if (end) {
+    // by the round's own id: both reloading at once is a new match, with a round 1 of its own
     ok(S[0].champion() === S[1].champion() && S[0].wins().join() === S[1].wins().join(), tag + ' same winner');
-    for (const k in results[0]) if (results[1][k]) ok(results[0][k] === results[1][k], tag + ' round ' + k + ' ends the same: ' + results[0][k] + ' / ' + results[1][k]);
+    for (const k in results[0]) if (results[1][k]) sums.both = (sums.both || 0) + 1, ok(results[0][k] === results[1][k], tag + ' round ' + k + ' ends the same: ' + results[0][k] + ' / ' + results[1][k]);
   }
   ok(!S[0].stats.desyncs && !S[1].stats.desyncs, tag + ' never drifted: ' + S[0].stats.desyncs + ' ' + S[1].stats.desyncs);
   sums.winds += S[0].stats.winds + S[1].stats.winds; sums.rebases += S[0].stats.rebases;

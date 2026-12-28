@@ -16,7 +16,11 @@ candies, names, sounds, wording or look, and don't look them up.
 - **Closer is harder**: the nearer a mallow is to you, the fewer candies are left on your side of it, and the more on theirs.
 - **Specials** stay on the board and either player can set them off: four in a line make a *rolling pin* (pops its row), an L or T makes a
   *fizz* (pops around it), five in a line make a *swirl* (swap it with a candy to pop all of that color).
-- **Yank**: every candy you pop fills your arm. When it's full (30 candies), swipe a mallow itself toward you: two rows, at once. It empties the arm.
+- **Swap a mallow** (the user asked for this on 2026-12-27): a mallow changes places with a candy next to it, sideways, up or down, if that candy makes a
+  match there. Otherwise both go back, and it sticks like any other swap. Swapped into a pan it is home, once the match counts. Not with a swirl or another mallow.
+- **Two in a column** can happen that way: a mallow in the way of a pull is pushed along, and when the first goes home the column closing up often brings the second.
+- **Yank**: every candy you pop fills your arm. When it's full (30 candies), swipe a mallow toward you: two rows, at once. It empties the arm. In any other
+  direction it is a swap, full arm or not (`trade` in src/ui.js).
 - **Touching counts**: a match beside a mallow drags it a row too. **Behind helps**: two mallows or more down, your
   arm fills half as fast again. The numbers are `behind`, `nudge` and `reach` in `CFG`.
 - **Shake**: with fewer than two matches on the board, or on one device none in somebody's half, the candies are shuffled. Nobody is asked to wait.

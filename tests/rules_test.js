@@ -38,10 +38,30 @@ const FLAT = `abcdefa cdefabf efabcfe abcdefa cdeMabc efabcde abcdefa cdefabc ef
   const s = board(FLAT); const a = s.id[cell(0, 0)]; swipe(s, 0, [0, 0], [0, 1]); const e = settle(s, 12); ok(e.some(x => x.e === 'nope') && s.id[cell(0, 0)] === a, 'a bad swap goes back');
   ok(s.stick[0] > s.t && s.stick[1] <= s.t, 'and sticks only their hands'); const t = s.t; E.step(s, [{ p: 0, a: s.id[0], b: s.id[1] }]); ok(!s.pend[0] && !s.swaps.length, 'stuck: nothing happens');
 }
-{ // mallows can't be swapped; a yank needs a full arm, goes two rows and empties it
-  const s = board(FLAT), id = s.id[cell(4, 3)]; swipe(s, 0, [4, 3], [5, 3]); settle(s, 5); ok(E.where(s, id) === cell(4, 3), 'a mallow doesn’t swap');
+{ // a mallow swap that matches nothing goes back; a yank needs a full arm, goes two rows and empties it
+  const s = board(FLAT), id = s.id[cell(4, 3)]; swipe(s, 0, [4, 3], [5, 3]); settle(s, 5); ok(E.where(s, id) === cell(4, 3), 'nothing matches: the mallow is on its way back'); E.step(s); settle(s); ok(E.where(s, id) === cell(4, 3) && s.stick[0] > 0, 'and is home again'); while (s.stick[0] > s.t) E.step(s);
   E.step(s, [{ p: 0, y: id }]); settle(s, 5); ok(E.where(s, id) === cell(4, 3), 'no yank without a full arm');
   s.arm[1] = s.cfg.arm; E.step(s, [{ p: 1, y: id }]); settle(s); ok(E.row(E.where(s, id)) === 2 || s.yanks[1] === 1, 'player 1 yanks it up two rows'); ok(s.arm[1] < 12, 'and the arm is empty again');
+}
+{ // a mallow swaps with a candy that makes a match, sideways too
+  const SIDE = `abcdefa cdefabc efabcde abcdefa cdeMabc efaecde abceefa cdefabc efabcde`;
+  let s = board(SIDE), id = s.id[cell(4, 3)]; ok(E.moves(s).some(([a, b]) => a === cell(4, 2) && b === cell(4, 3)), 'the swap is among the moves'); swipe(s, 0, [4, 3], [4, 2]); let e = settle(s, 40), at = E.where(s, id);
+  ok(E.col(at) === 2, 'sideways: it changed column: ' + E.col(at)); ok(e.some(x => x.e === 'carry' && x.p === 0 && x.n === 0) && e.some(x => x.e === 'match' && x.p === 0), 'and the candy matched');
+  ok(E.row(at) === 5, 'the match beside it drags it a row as well: ' + E.row(at));
+  s = board(SIDE); id = s.id[cell(4, 3)]; swipe(s, 1, [4, 2], [4, 3]); settle(s, 40); ok(E.where(s, id) === cell(3, 2), 'the other player gets the same the other way: ' + E.where(s, id));
+  // swapped with the candy below: a row closer; into the pan: home, but only if the candy matches
+  const LOW = `abcdefa cdefabc efabcde abcdefa cdefabc efabcde abcdefa ceeMabc abaecde`;
+  s = board(LOW); id = s.id[cell(7, 3)]; swipe(s, 0, [7, 3], [8, 3]); e = settle(s, 30); ok(s.score[0] === 1 && s.score[1] === 0 && e.filter(x => x.e === 'home').length === 1 && E.where(s, id) < 0, 'swapped into the pan: home, once');
+  s = board(LOW); s.k[cell(7, 1)] = 3; id = s.id[cell(7, 3)]; swipe(s, 0, [7, 3], [8, 3]); e = settle(s, 30); ok(!s.score[0] && !e.some(x => x.e === 'home') && E.where(s, id) === cell(7, 3) && e.some(x => x.e === 'nope' && x.m), 'without a match it goes back up, no point');
+  // not with a swirl, nor with another mallow
+  s = board(FLAT); s.k[cell(4, 2)] = E.SWIRL; id = s.id[cell(4, 3)]; swipe(s, 0, [4, 2], [4, 3]); e = settle(s, 30); ok(E.where(s, id) === cell(4, 3) && !e.some(x => x.e === 'swirl' || x.e === 'pop'), 'a swirl and a mallow do nothing');
+  s = board(FLAT); s.k[cell(4, 2)] = E.MALLOW; id = s.id[cell(4, 3)]; swipe(s, 0, [4, 2], [4, 3]); settle(s, 20); ok(E.where(s, id) === cell(4, 3) && s.stick[0] <= s.t, 'two mallows neither, and nobody is stuck');
+}
+{ // two mallows in one column: the one in the way is pushed along, and both can go home
+  let s = board(FLAT); const up = s.id[cell(4, 3)]; s.k[cell(5, 3)] = E.MALLOW; const low = s.id[cell(5, 3)]; s.arm[0] = s.cfg.arm; E.step(s, [{ p: 0, y: up }]); let e = settle(s, 11);
+  ok(E.where(s, up) >= cell(6, 3) && E.where(s, low) >= cell(7, 3) && E.col(E.where(s, low)) === 3, 'a yank pushes the lower one ahead: ' + [E.where(s, up), E.where(s, low)].map(E.row));
+  s = board(FLAT); s.k[cell(6, 3)] = s.k[cell(7, 3)] = E.MALLOW; const a = s.id[cell(6, 3)], b = s.id[cell(7, 3)]; s.arm[0] = s.cfg.arm; E.step(s, [{ p: 0, y: a }]); e = []; for (let i = 0; i < 40; i++) { E.step(s); e.push(...s.ev); }
+  ok(s.score[0] === 2 && E.where(s, b) < 0 && E.where(s, a) < 0, 'the first goes home and the column closing up brings the second: ' + s.score);
 }
 { // home, a point, and a new mallow later
   const s = board(`abcdefa cdefabc efabcde abcdefa cdeabbc efabcde abcMefa cdefabc efabcde`); s.arm[0] = s.cfg.arm; const id = s.id[cell(6, 3)]; E.step(s, [{ p: 0, y: id }]); const e = settle(s);
