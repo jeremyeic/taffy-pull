@@ -98,6 +98,12 @@ def t_mallows(b):
     fresh(0); d.swipe((4, 3), (5, 3)); time.sleep(.7); check('no match, no full arm: it comes back', at() == [4, 3] and d.ev('S.live.yanks[0]') == 0, at())
     fresh(30); d.swipe((4, 3), (4, 2)); time.sleep(1.4); check('with a full arm sideways still swaps', (at() or [0, 0])[1] == 2 and d.ev('S.live.yanks[0]') == 0, (at(), d.ev('S.live.yanks[0]')))
     fresh(30); d.swipe((4, 3), (5, 3)); time.sleep(1); check('and toward you yanks', d.ev('S.live.yanks[0]') == 1 and at() == [6, 3], (at(), d.ev('S.live.yanks[0]')))
+def t_specials(b):
+    # a swirl of theirs does nothing for you and says why; your own goes off
+    d = Dev(b, 'Ann'); d.ev('UI.acts.learn()'); d.wait('S&&S.live&&UI.lesson'); time.sleep(.4)
+    def fresh(own): d.ev("(()=>{UI.lesson.n=5;UI.lesson.next=0;const s=E.newRound({seed:11});'abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcdefa cdefabc efabcde'.split(' ').forEach((l,r)=>[...l].forEach((ch,c)=>{const i=E.cell(r,c);s.sp[i]=0;s.k[i]=ch==='M'?E.MALLOW:'abcdef'.indexOf(ch)}));s.k[42]=E.SWIRL;s.own[42]=%d;s.len=1e8;s.still=1;UI.S.lab(s,Date.now()-50);return 0})()" % own); time.sleep(.25)
+    fresh(1); d.swipe((6, 0), (6, 1)); check('their swirl does nothing', d.wait('S.live.stick[0]>S.live.t', 2) and d.ev('S.live.pops[0]') == 0); check('and a line says why', d.wait("document.querySelector('#tip').classList.contains('on')&&/Only its maker/.test(document.querySelector('#tip').textContent)", 2)); time.sleep(1.2)
+    fresh(0); d.swipe((6, 0), (6, 1)); check('your own goes off', d.wait('S.live.pops[0]>5', 3), d.ev('S.live.pops[0]'))
 def t_same_device(b):
     d = Dev(b, 'Ann'); d.tap('[data-act=duo]'); d.tap('[data-act=startduo]'); check('one device, two ends', d.wait("S&&S.mode==='duo'&&S.playing()", 8)); cd = d.ctx.new_cdp_session(d.p)
     # the two swaps furthest apart, so they aren't after the same candy (then only one of them can count)

@@ -14,7 +14,9 @@ candies, names, sounds, wording or look, and don't look them up.
   So only candies popped *between you and a mallow* bring it closer.
 - **Home**: a mallow that reaches your end drops into your cocoa. A new one appears in the middle row.
 - **Closer is harder**: the nearer a mallow is to you, the fewer candies are left on your side of it, and the more on theirs.
-- **Specials** stay on the board and either player can set them off: four in a line make a *rolling pin* (pops its row), an L or T makes a
+- **Specials** stay on the board and only their maker can set them off (the user asked for this on 2026-12-27): matched, swapped or caught in a blast by the
+  other player, one pops like a plain candy, so you can still get rid of theirs. A ring in the maker's color shows whose it is. A swirl of theirs moves like
+  a mallow: only with a candy that makes a match. Four in a line make a *rolling pin* (pops its row), an L or T makes a
   *fizz* (pops around it), five in a line make a *swirl* (swap it with a candy to pop all of that color).
 - **Swap a mallow** (the user asked for this on 2026-12-27): a mallow changes places with a candy next to it, sideways, up or down, if that candy makes a
   match there. Otherwise both go back, and it sticks like any other swap. Swapped into a pan it is home, once the match counts. Not with a swirl or another mallow.

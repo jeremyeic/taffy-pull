@@ -95,7 +95,7 @@ const DRAW = (() => {
   function event(e, now, me, s) {
     if (!G) return; const C = G.C, p = e.p, mineUp = p === view ? 1 : -1;
     if (e.e === 'pop') {
-      const [x, y] = at(e.i); crumbs(x, y, CRUMB[e.k] || '#fff', 5, now);
+      const [x, y] = at(e.i); crumbs(x, y, CRUMB[e.k] || '#fff', 5, now); if (e.lost) { crumbs(x, y, COL[1 - p], 8, now, .8); if (me === 1 - p) say('Lost it!', x, y, COCOA, now, .38); }
       const m = meters[p]; if (m && !calm) add({ fly: 1, x, y, sx: x, sy: y, tx: m.x + m.w * (.1 + .8 * Math.random()), ty: m.y + m.h / 2, r: C * .075, color: COL[p], t: now + Math.random() * 90, life: 430 + Math.random() * 140, bend: (Math.random() - .5) * C * 2.4 });
     } else if (e.e === 'match') {
       const c = e.cells.map(at), x = c.reduce((a, b) => a + b[0], 0) / c.length, y = c.reduce((a, b) => a + b[1], 0) / c.length;
@@ -188,7 +188,11 @@ const DRAW = (() => {
     if (k === SWIRL && !calm) rot += now * .0009;
     X.save(); X.translate(x, y); X.scale(sx, sy); X.globalAlpha = a;
     if (held) { X.fillStyle = 'rgba(255,255,255,.75)'; X.beginPath(); X.arc(0, 0, C * .5, 0, TAU); X.fill(); }
-    if (s.sp[i] || k === SWIRL) { const q = calm ? .5 : .5 + .5 * Math.sin(now * .005 + id); X.fillStyle = `rgba(255,255,255,${.42 + .28 * q})`; X.beginPath(); X.arc(0, 0, C * .485, 0, TAU); X.fill(); }
+    if (s.sp[i] || k === SWIRL) {                                     // a special: ringed in its maker's color, and alive only for whoever can use it
+      const p = s.own[i], mine = o.me === null || p === o.me, q = calm || !mine ? .5 : .5 + .5 * Math.sin(now * .005 + id);
+      X.beginPath(); X.arc(0, 0, C * .47, 0, TAU); X.fillStyle = p < 2 ? PALE[p] : '#fff'; X.fill();
+      if (p < 2) { X.lineWidth = C * .13; X.strokeStyle = '#fff'; X.stroke(); X.lineWidth = C * (mine ? .075 + .03 * q : .075); X.strokeStyle = COL[p]; if (!mine) X.setLineDash([C * .16, C * .087]); X.stroke(); X.setLineDash([]); }
+    }
     if (rot) X.rotate(rot); X.drawImage(im, -z / 2, -z / 2, z, z); if (rot) X.rotate(-rot);
     if (s.sp[i] === PIN) { if (G.side) X.rotate(Math.PI / 2); X.rotate(calm ? 0 : Math.sin(now * .004 + id) * .05); const p = sprite('pin', z * 1.02); if (p) X.drawImage(p, -z * .51, -z * .51, z * 1.02, z * 1.02); }
     else if (s.sp[i] === FIZZ) { X.rotate(calm ? 0 : now * .0011); const p = sprite('fizz', z); if (p) X.drawImage(p, -z / 2, -z / 2, z, z); }

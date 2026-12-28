@@ -4,6 +4,7 @@
 const E = (() => {
   const W = 7, H = 9, N = W * H, MID = 4, TPS = 30;
   // Cell kinds: 0-5 candies, 6 swirl, 8 mallow, 9 golden mallow, -1 empty. Specials ride on a candy: 1 rolling pin, 2 fizz.
+  // own: whose special it is (0, 1; 2 nobody's). Only its maker can set one off; popped by the other player it is a plain candy.
   const SWIRL = 6, MALLOW = 8, GOLD = 9, EMPTY = -1, PIN = 1, FIZZ = 2;
   const IDLE = 0, SWAP = 1, POP = 2, FALL = 3;
   const T = { swap: 5, back: 5, pop: 7, fall: 4, per: 2, fallMax: 11, yank: 9, nudge: 5, wait: 12, stick: 27, spawn: 40, shake: 18, close: 100 };
@@ -31,7 +32,7 @@ const E = (() => {
   function newRound({ seed, twist = 'plain', arm = [0, 0], goal = null, halves = false }) {   // halves: each player swipes only on their own side (one shared device)
     const cfg = cfgOf(twist), s = {
       seed: seed | 0, rng: mix(seed | 0, 77), cfg, twist, t: 0, len: cfg.secs * TPS,
-      k: new Int32Array(N).fill(EMPTY), id: new Int32Array(N), sp: new Int32Array(N), st: new Int32Array(N),
+      k: new Int32Array(N).fill(EMPTY), id: new Int32Array(N), sp: new Int32Array(N), own: new Int32Array(N).fill(2), st: new Int32Array(N),
       t0: new Int32Array(N), t1: new Int32Array(N), fr: new Int32Array(N), fc: new Int32Array(N), by: new Int32Array(N),
       used: new Int32Array(W * 2), swaps: [], pend: [null, null], stick: [0, 0], arm: arm.slice(), score: [0, 0], goal: goal || [cfg.goal, cfg.goal], halves,
       pops: [0, 0], chain: [0, 0], made: [0, 0], yanks: [0, 0], spawnAt: [], tugs: [], gold: 0, nid: 1, phase: 'play', over: null, ev: [],
@@ -49,7 +50,7 @@ const E = (() => {
   }
   function clone(s) {
     const o = Object.assign({}, s);
-    for (const f of ['k', 'id', 'sp', 'st', 't0', 't1', 'fr', 'fc', 'by', 'used']) o[f] = s[f].slice();
+    for (const f of ['k', 'id', 'sp', 'own', 'st', 't0', 't1', 'fr', 'fc', 'by', 'used']) o[f] = s[f].slice();
     o.swaps = s.swaps.map(x => Object.assign({}, x)); o.pend = s.pend.map(x => x && Object.assign({}, x)); o.tugs = s.tugs.map(x => Object.assign({}, x));
     for (const f of ['stick', 'arm', 'score', 'goal', 'pops', 'chain', 'made', 'yanks', 'spawnAt']) o[f] = s[f].slice();
     o.over = s.over && Object.assign({}, s.over); o.ev = [];
@@ -72,14 +73,16 @@ const E = (() => {
     return out;
   }
   const near = (a, b) => (row(a) === row(b) && Math.abs(col(a) - col(b)) === 1) || (col(a) === col(b) && Math.abs(row(a) - row(b)) === 1);
-  // Would changing these two places make a match, as the board stands (still falling candies count as landed)?
-  function fits(s, a, b) {
+  // A piece that does nothing by itself for player p: a mallow, or a swirl of the other player's.
+  const inert = (s, i, p) => isMallow(s.k[i]) || s.k[i] === SWIRL && s.own[i] !== p;
+  // Would changing these two places do something for player p, as the board stands (still falling candies count as landed)? Without p: for anybody.
+  function fits(s, a, b, p) {
     const x = s.k[a], y = s.k[b];
     if (x === EMPTY || y === EMPTY) return false;
-    if (isMallow(x) || isMallow(y)) { if (!isCandy(x) && !isCandy(y)) return false; }     // a mallow changes places with a candy, if that candy makes a match
+    if (inert(s, a, p) || inert(s, b, p)) { if (!isCandy(x) && !isCandy(y)) return false; }     // these change places with a candy, if that candy makes a match
     else {
       if (x === SWIRL || y === SWIRL) return true;
-      if (s.sp[a] && s.sp[b]) return true;
+      if (pair(s, a, b, p)) return true;
       if (x === y) return false;
     }
     const look = (i, k) => {
@@ -89,11 +92,12 @@ const E = (() => {
     };
     return isCandy(y) && look(a, y) || isCandy(x) && look(b, x);
   }
-  function moves(s) {
+  const pair = (s, a, b, p) => s.sp[a] && s.sp[b] && s.own[a] === p && s.own[b] === p;
+  function moves(s, p) {
     const out = [];
     for (let i = 0; i < N; i++) {
-      if (col(i) < W - 1 && fits(s, i, i + 1)) out.push([i, i + 1]);
-      if (row(i) < H - 1 && fits(s, i, i + W)) out.push([i, i + W]);
+      if (col(i) < W - 1 && fits(s, i, i + 1, p)) out.push([i, i + 1]);
+      if (row(i) < H - 1 && fits(s, i, i + W, p)) out.push([i, i + W]);
     }
     return out;
   }
@@ -103,7 +107,7 @@ const E = (() => {
   const holes = (s, c) => { for (let r = 0; r < H; r++) if (s.k[cell(r, c)] === EMPTY) return true; return false; };
   const busy = (s, c) => { for (let r = 0; r < H; r++) if (s.st[cell(r, c)] !== IDLE) return true; return false; };
   const ev = (s, e, o) => { o.e = e; o.t = s.t; s.ev.push(o); };
-  const exch = (s, a, b) => { for (const f of ['k', 'id', 'sp']) { const x = s[f][a]; s[f][a] = s[f][b]; s[f][b] = x; } };
+  const exch = (s, a, b) => { for (const f of ['k', 'id', 'sp', 'own']) { const x = s[f][a]; s[f][a] = s[f][b]; s[f][b] = x; } };
   const slide = (s, i, fr, fc, st, dur) => { s.st[i] = st; s.t0[i] = s.t; s.t1[i] = s.t + dur; s.fr[i] = fr; s.fc[i] = fc; };
 
   function step(s, inputs) {
@@ -118,7 +122,7 @@ const E = (() => {
     s.swaps = s.swaps.filter(w => w.t1 > s.t);
     // 2. candies that have finished popping, and columns that have landed
     for (let i = 0; i < N; i++) if (s.t1[i] === s.t) {
-      if (s.st[i] === POP) { s.k[i] = EMPTY; s.sp[i] = 0; s.st[i] = IDLE; }
+      if (s.st[i] === POP) { s.k[i] = EMPTY; s.sp[i] = 0; s.own[i] = 2; s.st[i] = IDLE; }
       else if (s.st[i] === FALL) { s.st[i] = IDLE; fresh.set(i, 2); }
     }
     if (fresh.size) homes(s, fresh, 2);
@@ -131,7 +135,7 @@ const E = (() => {
       slide(s, w.a, row(w.b), col(w.b), SWAP, T.back); slide(s, w.b, row(w.a), col(w.a), SWAP, T.back);
       s.swaps.push({ a: w.a, b: w.b, p: w.p, t1: s.t + T.back, back: 1 });
       if (w.ok) ev(s, 'robbed', { p: w.p, i: w.b, id: s.id[w.b] });
-      else { s.stick[w.p] = s.t + T.stick; s.pend[w.p] = null; ev(s, 'nope', { p: w.p, i: w.b, id: s.id[w.b], m: isMallow(s.k[w.a]) || isMallow(s.k[w.b]) }); }
+      else { s.stick[w.p] = s.t + T.stick; s.pend[w.p] = null; ev(s, 'nope', { p: w.p, i: w.b, id: s.id[w.b], m: isMallow(s.k[w.a]) || isMallow(s.k[w.b]), o: foe(s, w.a, w.p) && (s.k[w.a] === SWIRL || s.sp[w.b] > 0) || foe(s, w.b, w.p) && (s.k[w.b] === SWIRL || s.sp[w.a] > 0) }); }
     }
     for (let c = 0; c < W; c++) if (holes(s, c) && !busy(s, c)) collapse(s, c);
     if (s.tugs.length) s.tugs = s.tugs.filter(x => {
@@ -159,29 +163,30 @@ const E = (() => {
       const p = row(i) === 0 ? 1 : 0, gold = s.k[i] === GOLD;
       s.score[p] += gold ? 2 : 1;
       ev(s, 'home', { p, i, id: s.id[i], gold, n: s.score[p] });
-      s.k[i] = EMPTY; s.sp[i] = 0; s.by[i] = p; s.t1[i] = s.t; fresh.delete(i);
+      s.k[i] = EMPTY; s.sp[i] = 0; s.own[i] = 2; s.by[i] = p; s.t1[i] = s.t; fresh.delete(i);
       if (gold) s.gold = 2; else s.spawnAt.push(s.t + T.spawn);
       if (s.score[p] >= s.goal[p] || s.phase === 'extra') finish(s, p, s.phase === 'extra' ? 'extra' : 'goal');
     }
   }
 
+  const foe = (s, i, p) => s.own[i] === 1 - p;                       // the other player's special
   function match(s, fresh, done) {
     // swirls and pairs of specials that were swapped on purpose
     const boom = new Map();                                           // cell -> who pops it
     const blasts = [];
     for (const w of done) {
       const { a, b, p } = w, A = s.k[a], B = s.k[b];
-      if ((A === SWIRL || B === SWIRL) && !isMallow(A) && !isMallow(B)) {
+      if ((A === SWIRL || B === SWIRL) && !inert(s, a, p) && !inert(s, b, p)) {
         w.hit = true; const colors = [];
         if (A === SWIRL && B === SWIRL) colors.push(...common(s).slice(0, 2)); else colors.push(A === SWIRL ? B : A);
         const all = []; for (let i = 0; i < N; i++) if (colors.includes(s.k[i]) && s.st[i] === IDLE) all.push(i);
         all.push(A === SWIRL ? a : b); if (A === SWIRL && B === SWIRL) all.push(a);
         ev(s, 'swirl', { p, i: A === SWIRL ? a : b, color: colors[0], cells: all.slice() });
         all.forEach(i => boom.set(i, p));
-      } else if (s.sp[a] && s.sp[b] && w.ok) {
+      } else if (pair(s, a, b, p) && w.ok) {
         w.hit = true; const pins = (s.sp[a] === PIN) + (s.sp[b] === PIN);
         blasts.push({ i: b, p, kind: pins === 2 ? 'pin2' : pins ? 'pin3' : 'fizz2' });
-        s.sp[a] = s.sp[b] = 0; boom.set(a, p); boom.set(b, p);
+        s.sp[a] = s.sp[b] = 0; s.own[a] = s.own[b] = 2; boom.set(a, p); boom.set(b, p);
       }
     }
     // lines, joined where they cross
@@ -208,14 +213,15 @@ const E = (() => {
       }
       for (const i of g.cells) if (i !== keep && !boom.has(i)) boom.set(i, p);
       if (keep >= 0) {
-        if (s.sp[keep]) blasts.push({ i: keep, p, kind: s.sp[keep] === PIN ? 'pin' : 'fizz' });
+        if (s.sp[keep] && s.own[keep] === p) blasts.push({ i: keep, p, kind: s.sp[keep] === PIN ? 'pin' : 'fizz' });
         s.made[p]++; s.arm[p] = Math.min(s.cfg.arm, s.arm[p] + 1); s.pops[p]++;
         if (make === 3) { s.k[keep] = SWIRL; s.sp[keep] = 0; } else s.sp[keep] = make;
+        s.own[keep] = p;
         ev(s, 'made', { p, i: keep, id: s.id[keep], what: make }); boom.delete(keep); g.keep = keep;
       }
     }
     if (!boom.size && !blasts.length) return;
-    // set off every special caught in it
+    // set off every special of their own caught in it
     const safe = new Set(groups.filter(g => g.keep >= 0).map(g => g.keep));
     const take = (i, p) => { if (i >= 0 && !boom.has(i) && !safe.has(i) && s.st[i] === IDLE && (isCandy(s.k[i]) || s.k[i] === SWIRL)) boom.set(i, p); };
     const lit = new Set();
@@ -223,6 +229,7 @@ const E = (() => {
       more = false;
       for (const [i, p] of boom) if (!lit.has(i) && s.st[i] === IDLE) {
         lit.add(i);
+        if (s.own[i] !== p) continue;
         if (s.sp[i]) { blasts.push({ i, p, kind: s.sp[i] === PIN ? 'pin' : 'fizz' }); more = true; }
         else if (s.k[i] === SWIRL && !done.some(w => w.hit && (w.a === i || w.b === i))) {
           const color = common(s)[0], all = []; for (let j = 0; j < N; j++) if (s.k[j] === color && s.st[j] === IDLE) all.push(j);
@@ -245,7 +252,7 @@ const E = (() => {
       if (isMallow(s.k[j]) && !s.tugs.some(x => x.id === s.id[j] && x.p === p && x.t === s.t)) s.tugs.push({ id: s.id[j], p, t: s.t, at: s.t + T.pop });
     }
     for (const [i, p] of boom) if (s.st[i] === IDLE && s.k[i] !== EMPTY && !isMallow(s.k[i])) {
-      ev(s, 'pop', { p, i, id: s.id[i], k: s.k[i] });
+      ev(s, 'pop', { p, i, id: s.id[i], k: s.k[i], lost: foe(s, i, p) });
       s.st[i] = POP; s.t0[i] = s.t; s.t1[i] = s.t + T.pop; s.by[i] = p; s.pops[p]++;
       if (s.arm[p] < s.cfg.arm) { s.arm[p] = Math.min(s.cfg.arm, s.arm[p] + (s.cfg.behind && s.score[1 - p] - s.score[p] >= s.cfg.behind && s.pops[p] % 2 ? 2 : 1)); if (s.arm[p] === s.cfg.arm) ev(s, 'full', { p, n: s.yanks[p] }); }
     }
@@ -255,7 +262,7 @@ const E = (() => {
   // The holes in a column close: toward whoever popped them, new candies coming from the far end.
   function collapse(s, c) {
     let list = []; const gone = [];
-    for (let r = 0; r < H; r++) { const i = cell(r, c); if (s.k[i] === EMPTY) { gone.push({ p: s.by[i], t: s.t1[i] }); list.push({ hole: s.by[i] }); } else list.push({ k: s.k[i], id: s.id[i], sp: s.sp[i], by: s.by[i], r }); }
+    for (let r = 0; r < H; r++) { const i = cell(r, c); if (s.k[i] === EMPTY) { gone.push({ p: s.by[i], t: s.t1[i] }); list.push({ hole: s.by[i] }); } else list.push({ k: s.k[i], id: s.id[i], sp: s.sp[i], own: s.own[i], by: s.by[i], r }); }
     const t = [0, 1].map(p => Math.min(...gone.filter(g => g.p === p).map(g => g.t), Infinity));
     const first = t[0] === t[1] ? s.t & 1 : t[0] < t[1] ? 0 : 1;
     for (const p of [first, 1 - first]) {
@@ -263,7 +270,7 @@ const E = (() => {
       const end = p ? 1 : 0, keep = list.filter(x => x.hole !== p), n = H - keep.length, add = [];
       for (let q = 0; q < n; q++) {
         const u = s.used[c * 2 + end]++;
-        add.push({ k: waiting(s, c, end, u), id: s.nid++, sp: 0, by: p, r: end ? H + q : -1 - q });
+        add.push({ k: waiting(s, c, end, u), id: s.nid++, sp: 0, own: 2, by: p, r: end ? H + q : -1 - q });
       }
       list = end ? keep.concat(add) : add.reverse().concat(keep);
       // whatever changed place was moved by this player
@@ -272,7 +279,7 @@ const E = (() => {
     let far = 0; list.forEach((x, r) => { far = Math.max(far, Math.abs(x.r - r)); });
     const dur = Math.min(T.fallMax, T.fall + T.per * far);
     list.forEach((x, r) => {
-      const i = cell(r, c); s.k[i] = x.k; s.id[i] = x.id; s.sp[i] = x.sp; s.by[i] = x.last === undefined ? x.by : x.last;
+      const i = cell(r, c); s.k[i] = x.k; s.id[i] = x.id; s.sp[i] = x.sp; s.own[i] = x.own; s.by[i] = x.last === undefined ? x.by : x.last;
       if (x.r !== r) { slide(s, i, x.r, c, FALL, dur); if (isMallow(x.k)) ev(s, 'pull', { p: x.last, i, id: x.id, n: Math.abs(x.r - r) }); } else { s.st[i] = IDLE; s.t1[i] = 0; }
     });
   }
@@ -283,7 +290,7 @@ const E = (() => {
       const free = []; for (let c = 0; c < W; c++) { const i = cell(MID, c); let has = false; for (let r = 0; r < H; r++) if (isMallow(s.k[cell(r, c)])) has = true; if (!has && s.st[i] === IDLE && isCandy(s.k[i]) && !busy(s, c) && !holes(s, c)) free.push(c); }
       if (!free.length) return false;
       const c = kind === GOLD && free.includes(3) ? 3 : free[rnd(s, free.length)], i = cell(MID, c);
-      s.k[i] = kind; s.id[i] = s.nid++; s.sp[i] = 0; s.by[i] = 2; ev(s, 'arrive', { i, id: s.id[i], gold: kind === GOLD });
+      s.k[i] = kind; s.id[i] = s.nid++; s.sp[i] = 0; s.own[i] = 2; s.by[i] = 2; ev(s, 'arrive', { i, id: s.id[i], gold: kind === GOLD });
       return true;
     };
     if (s.phase === 'play' && !s.gold && s.t >= s.len - s.cfg.rush * TPS) { if (place(GOLD)) s.gold = 1; }
@@ -317,8 +324,8 @@ const E = (() => {
     if (!still) { if (s.t >= q.until) drop(); return; }
     if (!near(a, b)) return drop();
     // would it have matched? Also if it only fails because of a swap of theirs still on its way: nobody could have seen that coming
-    let ok = fits(s, a, b); s.pend[p] = null;
-    if (!ok) { const his = s.swaps.filter(w => w.p !== p && !w.back); his.forEach(w => exch(s, w.a, w.b)); ok = fits(s, a, b); his.forEach(w => exch(s, w.a, w.b)); }
+    let ok = fits(s, a, b, p); s.pend[p] = null;
+    if (!ok) { const his = s.swaps.filter(w => w.p !== p && !w.back); his.forEach(w => exch(s, w.a, w.b)); ok = fits(s, a, b, p); his.forEach(w => exch(s, w.a, w.b)); }
     exch(s, a, b);
     slide(s, a, row(b), col(b), SWAP, T.swap); slide(s, b, row(a), col(a), SWAP, T.swap);
     s.swaps.push({ a, b, p, t1: s.t + T.swap, ok, back: 0 }); ev(s, 'swap', { p, i: b, id: s.id[b] });
@@ -341,24 +348,29 @@ const E = (() => {
   }
   // whose side a swap is on: 0, 1, or 2 for along the middle row, where either may
   const sideOf = (a, b) => row(a) + row(b) > MID * 2 ? 0 : row(a) + row(b) < MID * 2 ? 1 : 2;
-  function short(s) { if (s.still) return false; const m = moves(s); if (m.length < 2) return true; if (!s.halves) return false; const n = [0, 0, 0]; for (const [a, b] of m) n[sideOf(a, b)]++; return !n[0] && !n[2] || !n[1] && !n[2]; }
-  // One match left or none: the candies change places (the mallows stay where they are).
+  // Has either player too little to do? Two swaps each, and with one device a swap on their own side.
+  function short(s) {
+    if (s.still) return false; const all = moves(s, 0), his = s.own.some(o => o < 2) ? moves(s, 1) : all;
+    if (all.length < 2 || his.length < 2) return true;
+    return s.halves && [all, his].some((m, p) => !m.some(([a, b]) => sideOf(a, b) !== 1 - p));
+  }
+  // One match left or none for somebody: the candies change places (the mallows stay where they are).
   function shake(s) {
     const at = []; for (let i = 0; i < N; i++) if (!isMallow(s.k[i])) at.push(i);
-    const was = at.map(i => ({ k: s.k[i], id: s.id[i], sp: s.sp[i], r: row(i), c: col(i) }));
+    const was = at.map(i => ({ k: s.k[i], id: s.id[i], sp: s.sp[i], own: s.own[i], r: row(i), c: col(i) }));
     for (let tries = 0; tries < 200; tries++) {
       const list = was.slice(); for (let i = list.length - 1; i > 0; i--) { const j = rnd(s, i + 1); [list[i], list[j]] = [list[j], list[i]]; }
       if (tries > 100) list.forEach(x => { if (isCandy(x.k)) x.k = rnd(s, s.cfg.colors); });
-      at.forEach((i, n) => { s.k[i] = list[n].k; s.id[i] = list[n].id; s.sp[i] = list[n].sp; });
+      at.forEach((i, n) => { s.k[i] = list[n].k; s.id[i] = list[n].id; s.sp[i] = list[n].sp; s.own[i] = list[n].own; });
       if (!runs(s, null).length && moves(s).length >= 5 && !short(s)) { at.forEach((i, n) => slide(s, i, list[n].r, list[n].c, FALL, T.shake)); ev(s, 'shake', {}); return; }
     }
   }
 
   // ----- to compare and to send -----
-  const INTS = ['k', 'id', 'sp', 'st', 't0', 't1', 'fr', 'fc', 'by', 'used'];
+  const INTS = ['k', 'id', 'sp', 'own', 'st', 't0', 't1', 'fr', 'fc', 'by', 'used'];
   function hash(s) {
     let h = mix(s.seed, s.t); const eat = x => { h = mix(h, x | 0); };
-    for (const f of ['k', 'id', 'sp', 'st', 'used']) for (const x of s[f]) eat(x);
+    for (const f of ['k', 'id', 'sp', 'own', 'st', 'used']) for (const x of s[f]) eat(x);
     for (let i = 0; i < N; i++) if (s.st[i]) eat(s.t1[i]);
     for (const p of [0, 1]) { eat(s.score[p]); eat(s.arm[p]); eat(s.stick[p]); eat(s.pend[p] ? s.pend[p].a * 7 + s.pend[p].b + s.pend[p].y : -1); }
     eat(s.rng); eat(s.phase.length); eat(s.swaps.length); eat(s.tugs.length); return h >>> 0;

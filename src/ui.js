@@ -133,7 +133,7 @@ const UI = (() => {
     if (e.e === 'swap') SFX.play('swap', k); else if (e.e === 'match') SFX.play('pop', { n: e.n, me: mine }); else if (e.e === 'made' || e.e === 'roll' || e.e === 'fizz' || e.e === 'swirl' || e.e === 'yank') SFX.play(e.e, k); else if (e.e === 'pull') SFX.play('pull', { n: e.n, me: mine });
     else if (e.e === 'full') { if (mine) { SFX.play('full', k); if (!lesson && !duo && (P.yanked || 0) < 3) tip('Your arm is full. Swipe a mallow <b>toward you</b> to yank it.', 3400); } } else if (e.e === 'home') SFX.play(e.gold ? 'gold' : 'home', { n: e.n, me: mine }); else if (e.e === 'arrive') { if (e.gold) SFX.play('golden'); }
     else if (e.e === 'carry') SFX.play('pull', { n: 1, me: mine });
-    else if (e.e === 'nope') { if (mine) { SFX.play('nope', k); if (e.m && !duo && (P.mal || 0) < 2) { P.mal = (P.mal || 0) + 1; save(); tip('A mallow swaps when the candy it trades with <b>makes a match</b>.', 3000); } } } else if (e.e === 'robbed') { if (mine) SFX.play('robbed', k); } else if (e.e === 'time') SFX.play('time'); else if (e.e === 'extra') { SFX.play('go'); tip('Level! The next mallow home wins.', 3000); } else if (e.e === 'shake') SFX.play('shuffle');
+    else if (e.e === 'nope') { if (mine) { SFX.play('nope', k); if (e.o && !duo && (P.theirs || 0) < 3) { P.theirs = (P.theirs || 0) + 1; save(); tip('That special is theirs. <b>Only its maker</b> can set it off.', 3000); } else if (e.m && !duo && (P.mal || 0) < 2) { P.mal = (P.mal || 0) + 1; save(); tip('A mallow swaps when the candy it trades with <b>makes a match</b>.', 3000); } } } else if (e.e === 'robbed') { if (mine) SFX.play('robbed', k); } else if (e.e === 'time') SFX.play('time'); else if (e.e === 'extra') { SFX.play('go'); tip('Level! The next mallow home wins.', 3000); } else if (e.e === 'shake') SFX.play('shuffle');
   }
   function tick() { requestAnimationFrame(tick); step(Date.now()); }
   function step(now) {
@@ -146,7 +146,7 @@ const UI = (() => {
     const g = [s.goal[0], s.goal[1]]; for (const e of list) { DRAW.event(e, now, S.mode === 'duo' ? null : me, s); sound(e); if (e.e === 'home') DRAW.flight(g, S.mode === 'duo'); if (lesson) lessonEvent(e, s); }
     const on = S.playing(), want = S.over() ? '' : s.phase === 'extra' || s.phase === 'closing' ? 'extra' : s.phase === 'play' && s.t >= s.len - s.cfg.rush * E.TPS ? 'rush' : 'play'; if (want && want !== tune) { SFX.music(want); } tune = want;
     // a hint after a while without a swipe: it points, you swipe
-    if (hint && (now - hintAt > 400)) { const a = E.where(s, hint[0]), b = E.where(s, hint[1]); if (a < 0 || b < 0 || !E.near(a, b) || !E.fits(s, a, b)) hint = null; hintAt = now; }
+    if (hint && (now - hintAt > 400)) { const a = E.where(s, hint[0]), b = E.where(s, hint[1]); if (a < 0 || b < 0 || !E.near(a, b) || !E.fits(s, a, b, me)) hint = null; hintAt = now; }
     if (P.hints && !hint && on && !lesson && S.mode !== 'duo' && now - lastAct[me] > 5000 && now - hintAt > 400) { const m = BOT.hint(s, me); hintAt = now; if (m) hint = [s.id[m[0]], s.id[m[1]]]; }
     for (const p of [0, 1]) if (sel[p] && E.where(s, sel[p]) < 0) sel[p] = 0;
     const full = [0, 1].map(p => s.arm[p] >= s.cfg.arm && s.phase !== 'over');
@@ -207,7 +207,7 @@ const UI = (() => {
     if (lesson.next && now > lesson.next) return lessonStep(lesson.n + 1);
     const L = LESSON[lesson.n]; if (!L.live && !lesson.next && !lesson.lit.length && now - lesson.idle > 2600 && E.quiet(s)) { lessonStep(lesson.n); tip('Let’s try that one again.', 1800); }
     if (L.live && s.over && !lesson.won) { lesson.won = now; SFX.play(s.over.p === 0 ? 'win' : 'level', { me: true }); }
-    if (lesson.won && now - lesson.won > 1200) { P.learned = true; save(); $('#lesson').classList.remove('on'); over('learned', `<div class="pop w0"><h2>${s.over.p === 0 ? 'You’ve got it!' : 'Nearly!'}</h2><p>Four in a line make a rolling pin, an L or T makes a fizz, five make a swirl. Either of you can set them off. A swap that matches nothing sticks your hands for a second.</p><div class="acts"><button class="b" data-act="${net ? 'tolobby' : 'solo'}">${net ? 'Back to your game' : 'Play the computer'}</button><button class="b small plain" data-act="${net ? 'guide' : 'home'}">${net ? 'How to play' : 'Done'}</button></div></div>`, true); }
+    if (lesson.won && now - lesson.won > 1200) { P.learned = true; save(); $('#lesson').classList.remove('on'); over('learned', `<div class="pop w0"><h2>${s.over.p === 0 ? 'You’ve got it!' : 'Nearly!'}</h2><p>Four in a line make a rolling pin, an L or T makes a fizz, five make a swirl. Only you can set off your own. A swap that matches nothing sticks your hands for a second.</p><div class="acts"><button class="b" data-act="${net ? 'tolobby' : 'solo'}">${net ? 'Back to your game' : 'Play the computer'}</button><button class="b small plain" data-act="${net ? 'guide' : 'home'}">${net ? 'How to play' : 'Done'}</button></div></div>`, true); }
   }
   function endLesson() { lesson = null; $('#lesson').classList.remove('on'); closeOver(); S = null; if (net) go('lobby', { road: net.line.state }); else home(); }
 
@@ -219,7 +219,7 @@ const UI = (() => {
     ${g('mallow', 'Swap a mallow', 'It trades places with a candy beside, above or below it, as long as the candy makes a match. Sideways, it changes column.')}
     ${g('yank', 'Yank', 'Every pop fills your arm. When it’s full, swipe a mallow toward you: two rows, at once. If you’re two behind, your arm fills faster.')}
     ${g('goo', 'Sticky fingers', 'A swap that matches nothing sticks your hands for a second. If they beat you to it, it doesn’t.')}
-    <h3>Specials</h3><p>They stay on the slab, and <b>either of you</b> can set them off. Swap two together for something bigger.</p>
+    <h3>Specials</h3><p>They stay on the slab, ringed in the color of whoever made them, and <b>only their maker can set them off</b>. Popped by the other player, one is just a candy. Swap two of yours together for something bigger.</p>
     ${g('pin', 'Rolling pin', 'Four in a line. Pops its whole row.')}${g('fizz', 'Fizz', 'An L or a T. Pops everything around it.')}${g('swirl', 'Swirl', 'Five in a line. Swap it with a candy to pop every one of that color.')}
     <h3>The last twenty seconds</h3>${g('gold', 'Golden mallow', 'It comes in near the end and counts as two. If you’re level on time, the next mallow home wins.')}
     <h3>Twists</h3><p>From the second round, each round can bring one. Whoever lost the last round starts with half an arm.</p>${Object.entries(E.TWISTS).filter(([k]) => k !== 'plain').map(([, t]) => `<p style="margin-top:7px"><b>${t.name}.</b> ${t.line}</p>`).join('')}

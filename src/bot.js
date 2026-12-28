@@ -11,13 +11,14 @@ const BOT = (() => {
   const { W, H, N, row, col, isMallow, toward, homeRow } = E;
 
   // What would pop if these two changed places? (first pops only, no falling)
-  function pops(s, a, b) {
+  function pops(s, p, a, b) {
     const k = s.k, x = k[a], y = k[b], out = new Set();
-    if (x === E.SWIRL || y === E.SWIRL) { const c = x === E.SWIRL ? y : x; for (let i = 0; i < N; i++) if (k[i] === c) out.add(i); out.add(a); out.add(b); return out; }
+    const own = i => s.own[i] === p;
+    if (x === E.SWIRL && own(a) || y === E.SWIRL && own(b)) { const c = x === E.SWIRL ? y : x; for (let i = 0; i < N; i++) if (k[i] === c) out.add(i); out.add(a); out.add(b); return out; }
     k[a] = y; k[b] = x;
     for (const g of E.runs(s, i => s.st[i] !== E.POP)) if (g.includes(a) || g.includes(b)) g.forEach(i => out.add(i));
     k[a] = x; k[b] = y;
-    const spAt = i => i === a ? s.sp[b] : i === b ? s.sp[a] : s.sp[i];
+    const spAt = i => { const j = i === a ? b : i === b ? a : i; return own(j) ? s.sp[j] : 0; };      // only their own go off
     for (const i of [...out]) {
       if (spAt(i) === E.PIN) for (let c = 0; c < W; c++) out.add(E.cell(row(i), c));
       if (spAt(i) === E.FIZZ) for (let r = row(i) - 1; r <= row(i) + 1; r++) for (let c = col(i) - 1; c <= col(i) + 1; c++) if (r >= 0 && r < H && c >= 0 && c < W) out.add(E.cell(r, c));
@@ -26,7 +27,7 @@ const BOT = (() => {
   }
   // How good is it for player p?
   function worth(s, p, a, b, plan) {
-    const hit = pops(s, a, b), d = toward(p), k = s.k; let v = hit.size * .12;
+    const hit = pops(s, p, a, b), d = toward(p), k = s.k; let v = hit.size * .12;
     if (plan <= 0) return v;
     const at = i => k[i === a ? b : i === b ? a : i];                  // the board with the two changed over
     for (let i = 0; i < N; i++) if (isMallow(at(i))) {
@@ -39,6 +40,7 @@ const BOT = (() => {
       v += g * gold;
     }
     if (hit.size >= 4) v += .5;
+    if (plan > 1) for (const i of hit) if (s.own[i] === 1 - p) v += .4;      // and rid of one of theirs
     return v;
   }
   // A swipe for player p, or null. rnd() gives 0..1.
@@ -55,7 +57,7 @@ const BOT = (() => {
       if (best !== null && (bv >= 4 || L.plan < 2 || rnd() < .1)) return { p, y: s.id[best] };
     }
     if (rnd() < L.slip) { const c = Math.floor(rnd() * (W - 1)), r = Math.floor(rnd() * H), a = E.cell(r, c); if (!isMallow(s.k[a]) && !isMallow(s.k[a + 1]) && s.k[a] >= 0 && s.k[a + 1] >= 0) return { p, a: s.id[a], b: s.id[a + 1] }; }
-    const can = E.moves(s).filter(([a, b]) => s.st[a] === 0 && s.st[b] === 0 && !E.holes(s, col(a)) && !E.holes(s, col(b)));
+    const can = E.moves(s, p).filter(([a, b]) => s.st[a] === 0 && s.st[b] === 0 && !E.holes(s, col(a)) && !E.holes(s, col(b)));
     const seen = can.filter(() => rnd() < L.see); if (!seen.length) return null;
     let best = null, bv = -1;
     for (const [a, b] of seen) { const v = worth(s, p, a, b, L.plan) + rnd() * (L.plan >= 2 ? .4 : 1.6); if (v > bv) { bv = v; best = [a, b]; } }
@@ -63,6 +65,6 @@ const BOT = (() => {
   }
   const wait = (level, rnd) => { const L = typeof level === 'number' ? LEVELS[level] : level; return Math.max(8, Math.round(L.pace + (rnd() - .5) * 2 * L.vary)); };
   // Points at a match worth making, for the hint: never makes it.
-  function hint(s, p) { let best = null, bv = -1; for (const [a, b] of E.moves(s)) if (s.st[a] === 0 && s.st[b] === 0) { const v = worth(s, p, a, b, 1); if (v > bv) { bv = v; best = [a, b]; } } return best; }
+  function hint(s, p) { let best = null, bv = -1; for (const [a, b] of E.moves(s, p)) if (s.st[a] === 0 && s.st[b] === 0) { const v = worth(s, p, a, b, 1); if (v > bv) { bv = v; best = [a, b]; } } return best; }
   return { LEVELS, choose, wait, hint, worth };
 })();
