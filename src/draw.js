@@ -40,6 +40,7 @@ const DRAW = (() => {
   const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
   const span = (u0, v0, u1, v1) => { const a = xy(u0, v0), b = xy(u1, v1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])]; };
 
+  let rows = E.CFG.zone;                                              // how many rows at each end are tinted
   function paint() {
     const { C, side } = G; B.setTransform(dpr, 0, 0, dpr, 0, 0); B.clearRect(0, 0, G.w, G.h); B.imageSmoothingQuality = 'high';
     // the slab with its shadow on the counter
@@ -52,7 +53,7 @@ const DRAW = (() => {
     for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { const [a, b, p, q] = span(r, c, r + 1, c + 1), k = C * .035; B.fillStyle = (r + c) & 1 ? 'rgba(150,96,78,.085)' : 'rgba(150,96,78,.035)'; rr(B, a + k, b + k, p - 2 * k, q - 2 * k, C * .17); B.fill(); }
     // each player's own rows, in their color, with a line where the shared part starts
     for (const e of [0, 1]) {
-      const k = e ? view : 1 - view, z = E.CFG.zone, u = e ? 9 - z : z, [a, b, p, q] = span(e ? u : -PV, 0, e ? 9 + PV : u, 7); if (!z) continue;
+      const k = e ? view : 1 - view, z = rows, u = e ? 9 - z : z, [a, b, p, q] = span(e ? u : -PV, 0, e ? 9 + PV : u, 7); if (!z) continue;
       B.globalAlpha = .2; B.fillStyle = COL[k]; B.fillRect(a, b, p, q); B.globalAlpha = 1;
       for (const [c, lw] of [['#fff', .1], [COL[k], .05]]) { const [x0, y0] = xy(u, 0), [x1, y1] = xy(u, 7); B.strokeStyle = c; B.lineWidth = C * lw; B.beginPath(); B.moveTo(x0, y0); B.lineTo(x1, y1); B.stroke(); }
     }
@@ -94,7 +95,7 @@ const DRAW = (() => {
   const at = i => xy(uOf(E.row(i)), vOf(E.col(i)));
   const add = b => { if (bits.length < 260) bits.push(b); };
   function crumbs(x, y, color, n, now, force = 1) { if (calm) n = Math.ceil(n / 3); for (let k = 0; k < n; k++) { const a = Math.random() * TAU, v = (.5 + Math.random()) * G.C * 4.2 * force; add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - G.C * 1.6, r: G.C * (.035 + Math.random() * .06), color, t: now, life: 380 + Math.random() * 260, a, w: (Math.random() - .5) * 18, g: G.C * 17 }); } }
-  function say(text, x, y, color, now, size = .5) { words = words.filter(w => Math.hypot(w.x - x, w.y - y) > G.C * .7).slice(-5); words.push({ text, x: clamp(x, G.C * 1.1, G.w - G.C * 1.1), y, color, t: now, size }); }
+  function say(text, x, y, color, now, size = .5) { const edge = G.C * Math.max(1.1, text.length * size * .34); words = words.filter(w => Math.hypot(w.x - x, w.y - y) > G.C * .7).slice(-5); words.push({ text, x: clamp(x, edge, G.w - edge), y, color, t: now, size }); }
   // what just happened, from the engine. me: whose device this is (null when both share it)
   function event(e, now, me, s) {
     if (!G) return; const C = G.C, p = e.p, mineUp = p === view ? 1 : -1;
@@ -128,7 +129,7 @@ const DRAW = (() => {
   // o: {s, part, now, view, duo, sel: [id, id], fingers: [id, id], full: [bool, bool], hint: [idA, idB], winds, me, lit: ids to point at}
   function frame(o) {
     if (!G) return; const { s, now } = o, C = G.C, dt = Math.min(60, now - last); last = now;
-    if (o.view !== view) { view = o.view; paint(); }
+    if (o.view !== view || rows !== (s ? E.zoneRows(s) : rows)) { view = o.view; if (s) rows = E.zoneRows(s); paint(); }
     X.setTransform(dpr, 0, 0, dpr, 0, 0); X.clearRect(0, 0, G.w, G.h); if (!s) return;
     if (jolt > .02 && !calm) { const j = jolt * C * .05; X.translate(Math.sin(now * .09) * j, Math.cos(now * .113) * j); jolt *= Math.exp(-dt / 70); } else jolt = 0;
     const T = s.t + o.part, wound = winds >= 0 && o.winds !== winds; winds = o.winds;
@@ -145,7 +146,7 @@ const DRAW = (() => {
     if (shown.size > pos.length) for (const id of shown.keys()) if (!keep.has(id)) shown.delete(id);
     ends(s, now, o);
     X.save(); { const [x, y, w, h] = span(-PV, -.1, 9 + PV, 7.1); X.beginPath(); X.rect(x, y, w, h); X.clip(); }
-    if (barred && now - barred.t < 520) { const z = s.cfg.zone, e = barred.p === view, q = 1 - (now - barred.t) / 520, [x, y, w, h] = e ? span(9 - z, 0, 9 + PV, 7) : span(-PV, 0, z, 7); X.globalAlpha = .5 * q; X.fillStyle = COL[barred.p]; X.fillRect(x, y, w, h); X.globalAlpha = 1; }
+    if (barred && now - barred.t < 520) { const z = rows, e = barred.p === view, q = 1 - (now - barred.t) / 520, [x, y, w, h] = e ? span(9 - z, 0, 9 + PV, 7) : span(-PV, 0, z, 7); X.globalAlpha = .5 * q; X.fillStyle = COL[barred.p]; X.fillRect(x, y, w, h); X.globalAlpha = 1; }
     ropes(s, now, o);
     waits(s, now);
     // candies, then what is being carried, then the mallows

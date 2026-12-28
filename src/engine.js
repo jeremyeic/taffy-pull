@@ -6,6 +6,7 @@ const E = (() => {
   // Cell kinds: 0-5 candies, 6 swirl, 8 mallow, 9 golden mallow, -1 empty. Specials ride on a candy: 1 rolling pin, 2 fizz.
   // own: whose special it is (0, 1; 2 nobody's). Only its owner can set one off; popped by the other player it is a plain candy.
   // The cfg.zone rows at each end are that player's: only they swipe there, and a special that lands there is theirs from then on.
+  // On one shared device (halves) each swipes only their own half anyway, so there the zone is the half, all but the middle row.
   const SWIRL = 6, MALLOW = 8, GOLD = 9, EMPTY = -1, PIN = 1, FIZZ = 2;
   const IDLE = 0, SWAP = 1, POP = 2, FALL = 3;
   const T = { swap: 5, back: 5, pop: 7, fall: 4, per: 2, fallMax: 11, yank: 9, nudge: 5, wait: 12, stick: 27, spawn: 40, shake: 18, close: 100 };
@@ -27,7 +28,7 @@ const E = (() => {
   const waiting = (s, c, end, i) => (mix(mix(s.seed, (end ? W - 1 - c : c) * 977 + 13), i * 31 + 7) >>> 4) % s.cfg.colors;
   const cell = (r, c) => r * W + c, row = i => i / W | 0, col = i => i % W;
   const isCandy = k => k >= 0 && k <= 5, isMallow = k => k === MALLOW || k === GOLD;
-  const zoneOf = (s, i) => row(i) >= H - s.cfg.zone ? 0 : row(i) < s.cfg.zone ? 1 : 2;      // whose zone a cell is in, 2: shared
+  const zoneRows = s => s.halves ? MID : s.cfg.zone, zoneOf = (s, i) => row(i) >= H - zoneRows(s) ? 0 : row(i) < zoneRows(s) ? 1 : 2;      // whose zone a cell is in, 2: shared
   const may = (s, p, a, b) => zoneOf(s, a) !== 1 - p && zoneOf(s, b) !== 1 - p;              // may player p swap these two?
   const homeRow = p => p ? 0 : H - 1, toward = p => p ? -1 : 1;
 
@@ -389,5 +390,5 @@ const E = (() => {
   function unpack(o) { const s = JSON.parse(JSON.stringify(o)); for (const f of INTS) s[f] = Int32Array.from(o[f].split(','), Number); s.cfg = cfgOf(s.twist); s.ev = []; return s; }
 
   return { W, H, N, MID, TPS, T, CFG, TWISTS, SWIRL, MALLOW, GOLD, EMPTY, PIN, FIZZ, IDLE, SWAP, POP, FALL, cell, row, col, isCandy, isMallow, homeRow, toward,
-    newRound, clone, step, moves, may, zoneOf, sideOf, fits, runs, near, where, busy, holes, quiet, waiting, hash, pack, unpack, cfgOf, mix };
+    newRound, clone, step, moves, may, zoneOf, zoneRows, sideOf, fits, runs, near, where, busy, holes, quiet, waiting, hash, pack, unpack, cfgOf, mix };
 })();

@@ -19,7 +19,8 @@ candies, names, sounds, wording or look, and don't look them up.
 - **Zones** (the user asked for this on 2026-12-27): the two rows at each end belong to the player there, and only they can swap a piece in them. The five in
   the middle are shared. A swap across the line counts as in the zone. Matches, blasts and falling candies cross freely, and a yank can still take a mallow out of
   the other player's rows (otherwise nothing answers a mallow waiting at their pan). Three rows each was measured too: the board was shaken about twice as often
-  and only a third of it was contested. `CFG.zone`; it touches nothing on one shared device, where each half is already its player's.
+  and only a third of it was contested. `CFG.zone`. On one shared device each player swipes only their own half, so there the zone is the half, all but the
+  middle row; with two rows, 30% of the specials ended up where their owner couldn't reach them.
 - **Switching sides** (also asked for on 2026-12-27): a special that comes to rest in the other player's zone is theirs from then on, so pulling a column
   pulls specials too. One made in a zone belongs to that zone's player. Swapped in, it changes hands once the swap counts.
 - **Specials** stay on the board and only their owner can set them off (the user asked for this on 2026-12-27): matched, swapped or caught in a blast by the

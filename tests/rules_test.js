@@ -116,6 +116,13 @@ const FLAT = `abcdefa cdefabf efabcfe abcdefa cdeMabc efabcde abcdefa cdefabc ef
     f = sw(true); ok(f.own === p && n(f.e, 'claim') === 1, 'swapped into their rows by a match: theirs'); f = sw(false); ok(f.own === 1 - p && !n(f.e, 'claim') && n(f.e, 'nope') === 1, 'by a swap that goes back: not');
   }
 }
+{ // one shared device: each player's zone is their half, so a special is never where its owner can't swipe
+  let made = 0, out = 0, r = 5; const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return (r >>> 8) / 16777216; };
+  for (let g = 0; g < 40; g++) { const s = E.newRound({ seed: g * 31 + 11, halves: true }), next = [20, 20]; while (!s.over && s.t < 6000) {
+    const q = []; for (const p of [0, 1]) if (s.t >= next[p]) { next[p] = s.t + 40 + rnd() * 40 | 0; const c = E.moves(s, p).filter(([a, b]) => !s.st[a] && !s.st[b]); for (const [a, b] of c) if (E.sideOf(a, b) === 1 - p) out += 1000; if (c.length) { const [a, b] = c[rnd() * c.length | 0]; q.push({ p, a: s.id[a], b: s.id[b] }); } }
+    E.step(s, q); for (const e of s.ev) if (e.e === 'made') made++; for (let i = 0; i < E.N; i++) if (s.own[i] < 2 && !s.st[i] && (E.row(i) > 4 ? 0 : E.row(i) < 4 ? 1 : 2) === 1 - s.own[i]) out++; } }
+  ok(made > 200 && !out, 'one device: specials always within their owner’s reach: ' + made + ', ' + out);
+}
 { // fair: the deal and what waits beyond the ends are the same from both ends
   for (let g = 0; g < 200; g++) { const s = E.newRound({ seed: g * 77 + 1, twist: Object.keys(E.TWISTS)[g % 5] }); for (let i = 0; i < E.N; i++) if (s.k[i] !== s.k[E.N - 1 - i]) { ok(false, 'deal ' + g); break; } for (let c = 0; c < W; c++) for (let i = 0; i < 5; i++) if (E.waiting(s, c, 0, i) !== E.waiting(s, W - 1 - c, 1, i)) ok(false, 'waiting ' + g); if (E.runs(s, null).length) ok(false, 'a match in the deal'); }
   ok(true, 'fair');

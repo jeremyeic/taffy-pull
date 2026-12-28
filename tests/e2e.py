@@ -116,7 +116,7 @@ def t_zones(b):
     # a special of theirs falls into your rows: yours
     fresh('const q=E.cell(5,6);s.sp[q]=1;s.own[q]=1;window.__s=s.id[q];for(const r of [6,7,8]){s.k[E.cell(r,6)]=-1;s.by[E.cell(r,6)]=0}'); check('a special that lands in your rows is yours', d.wait('(()=>{const i=E.where(S.live,__s);return i>=0&&E.row(i)===8&&S.live.own[i]===0})()', 3)); check('and a line says so', d.wait("/yours/.test(document.querySelector('#tip').textContent)", 2))
 def t_same_device(b):
-    d = Dev(b, 'Ann'); d.tap('[data-act=duo]'); d.tap('[data-act=startduo]'); check('one device, two ends', d.wait("S&&S.mode==='duo'&&S.playing()", 8)); cd = d.ctx.new_cdp_session(d.p)
+    d = Dev(b, 'Ann'); d.tap('[data-act=duo]'); d.tap('[data-act=startduo]'); check('one device, two ends', d.wait("S&&S.mode==='duo'&&S.playing()", 8)); check('each half is its player’s', d.ev('E.zoneRows(S.live)') == 4); cd = d.ctx.new_cdp_session(d.p)
     # the two swaps furthest apart, so they aren't after the same candy (then only one of them can count)
     q = d.ev("(()=>{const m=E.moves(S.live),h=k=>m.filter(([a,b])=>E.sideOf(a,b)===k),far=(x,y)=>Math.min(...x.flatMap(i=>y.map(j=>Math.max(Math.abs(E.row(i)-E.row(j)),Math.abs(E.col(i)-E.col(j)))))),[p,o]=h(0).flatMap(x=>h(1).map(y=>[x,y])).sort((u,v)=>far(...v)-far(...u))[0]||[];return [p,o].map(x=>x&&x.map(i=>[E.row(i),E.col(i)]))})()")
     if check('each half has a match', q[0] and q[1], q):
