@@ -2,7 +2,7 @@
 Object.assign(E.CFG, KNOB.cfg || {}); Object.assign(E.T, KNOB.T || {});
 const out = [];
 for (let g = 0; g < GAMES; g++) {
-  const seed = SEED0 + g * 7919; let r = seed >>> 0; const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return (r >>> 8) / 16777216; };
+  const seed = SEED0 + (KNOB.seed || 0) + g * 7919; let r = seed >>> 0; const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return (r >>> 8) / 16777216; };
   const swap = g & 1, LV = x => typeof x === 'object' ? x : x, L = swap ? [LB, LA] : [LA, LB];       // both levels play from both ends
   const s = E.newRound({ seed, twist: TWIST }), next = [20 + rnd() * 30 | 0, 20 + rnd() * 30 | 0];
   const o = { lead: 0, saves: 0, nope: 0, robbed: 0, slip: 0, shake: 0, casc: 0, cascHome: 0, yankHome: 0, stolen: 0, m1: 0, m2: 0, m3: 0, turns: 0, open: 0, low: 99 };

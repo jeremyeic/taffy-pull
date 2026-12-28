@@ -73,7 +73,7 @@ def t_nearby(b):
     near = MockNearby(); near.live_lag = .02; n0 = RELAY.live_count; a, c = pair(b, near=near); begin(a, c); bots(a, c); same(a, c, 'nearby: the round ends the same on both'); clean(a, c); check('nothing went through the internet', RELAY.live_count == n0)
 def t_swipes(b):
     d = Dev(b, 'Ann'); d.ev('UI.acts.learn()'); d.wait('S&&S.live&&UI.lesson'); time.sleep(.4)
-    d.swipe((0, 0), (0, 1)); check('a swipe that matches nothing sticks your hands', d.wait('S.live.stick[0]>S.live.t', 2)); check('and the candies go back', d.wait('E.quiet(S.live)', 3)); time.sleep(1.1)
+    d.swipe((7, 0), (7, 1)); check('a swipe that matches nothing sticks your hands', d.wait('S.live.stick[0]>S.live.t', 2)); check('and the candies go back', d.wait('E.quiet(S.live)', 3)); time.sleep(1.1)
     for n, (a, c) in enumerate([((7, 2), (8, 2)), ((7, 4), (7, 3)), ((8, 2), (7, 2)), ((4, 3), (4, 2)), ((6, 3), (7, 3))]):
         d.wait(f'UI.lesson&&UI.lesson.n==={n}', 6); time.sleep(.5)
         if n == 1:                                                         # two taps do the same as a swipe
@@ -102,8 +102,19 @@ def t_specials(b):
     # a swirl of theirs does nothing for you and says why; your own goes off
     d = Dev(b, 'Ann'); d.ev('UI.acts.learn()'); d.wait('S&&S.live&&UI.lesson'); time.sleep(.4)
     def fresh(own): d.ev("(()=>{UI.lesson.n=5;UI.lesson.next=0;const s=E.newRound({seed:11});'abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcdefa cdefabc efabcde'.split(' ').forEach((l,r)=>[...l].forEach((ch,c)=>{const i=E.cell(r,c);s.sp[i]=0;s.k[i]=ch==='M'?E.MALLOW:'abcdef'.indexOf(ch)}));s.k[42]=E.SWIRL;s.own[42]=%d;s.len=1e8;s.still=1;UI.S.lab(s,Date.now()-50);return 0})()" % own); time.sleep(.25)
-    fresh(1); d.swipe((6, 0), (6, 1)); check('their swirl does nothing', d.wait('S.live.stick[0]>S.live.t', 2) and d.ev('S.live.pops[0]') == 0); check('and a line says why', d.wait("document.querySelector('#tip').classList.contains('on')&&/Only its maker/.test(document.querySelector('#tip').textContent)", 2)); time.sleep(1.2)
+    fresh(1); d.swipe((6, 0), (6, 1)); check('their swirl does nothing', d.wait('S.live.stick[0]>S.live.t', 2) and d.ev('S.live.pops[0]') == 0); check('and a line says why', d.wait("document.querySelector('#tip').classList.contains('on')&&/Only they/.test(document.querySelector('#tip').textContent)", 2)); time.sleep(1.2)
     fresh(0); d.swipe((6, 0), (6, 1)); check('your own goes off', d.wait('S.live.pops[0]>5', 3), d.ev('S.live.pops[0]'))
+def t_zones(b):
+    # the two rows at their end: nothing happens there but a line that says so; a mallow can still be yanked out of them
+    d = Dev(b, 'Ann'); d.ev('UI.acts.learn()'); d.wait('S&&S.live&&UI.lesson'); time.sleep(.4)
+    def fresh(js=''): d.ev("(()=>{UI.lesson.n=5;UI.lesson.next=0;const s=E.newRound({seed:11});'abcdefa cdeMabc efabcde abcdefa cdefabc efabcde abcdefa cdefabc efabcde'.split(' ').forEach((l,r)=>[...l].forEach((ch,c)=>{const i=E.cell(r,c);s.sp[i]=0;s.k[i]=ch==='M'?E.MALLOW:'abcdef'.indexOf(ch)}));%s;s.len=1e8;s.still=1;UI.S.lab(s,Date.now()-50);window.__m=s.id[E.cell(1,3)];window.__k=[...s.k].join();return 0})()" % js); time.sleep(.25)
+    same_ = lambda: d.ev("[...S.live.k].join()===__k&&S.live.stick[0]<=S.live.t")
+    fresh(); d.swipe((1, 0), (1, 1)); time.sleep(.5); check('a swipe in their rows does nothing, and doesn’t stick', same_()); check('a line says whose they are', d.ev("/Those two rows are theirs/.test(document.querySelector('#tip').textContent)"))
+    fresh(); d.swipe((2, 0), (1, 0)); time.sleep(.5); check('nor does one that crosses into them', same_()); fresh(); [(d.p.mouse.click(*d.at(*q)), time.sleep(.12)) for q in ((2, 0), (1, 0))]; time.sleep(.4); check('nor two taps', same_())
+    fresh(); d.swipe((1, 3), (2, 3)); time.sleep(.5); check('nor a mallow there without a full arm', same_()); fresh('s.arm[0]=30'); d.swipe((1, 3), (2, 3)); time.sleep(.9); check('a full arm yanks it out', d.ev('E.row(E.where(S.live,__m))') == 3 and d.ev('S.live.yanks[0]') == 1)
+    fresh(); d.swipe((2, 0), (2, 1)); check('the middle is yours to swipe', d.wait('S.live.stick[0]>S.live.t', 2)); time.sleep(1.2)
+    # a special of theirs falls into your rows: yours
+    fresh('const q=E.cell(5,6);s.sp[q]=1;s.own[q]=1;window.__s=s.id[q];for(const r of [6,7,8]){s.k[E.cell(r,6)]=-1;s.by[E.cell(r,6)]=0}'); check('a special that lands in your rows is yours', d.wait('(()=>{const i=E.where(S.live,__s);return i>=0&&E.row(i)===8&&S.live.own[i]===0})()', 3)); check('and a line says so', d.wait("/yours/.test(document.querySelector('#tip').textContent)", 2))
 def t_same_device(b):
     d = Dev(b, 'Ann'); d.tap('[data-act=duo]'); d.tap('[data-act=startduo]'); check('one device, two ends', d.wait("S&&S.mode==='duo'&&S.playing()", 8)); cd = d.ctx.new_cdp_session(d.p)
     # the two swaps furthest apart, so they aren't after the same candy (then only one of them can count)

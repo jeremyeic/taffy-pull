@@ -14,8 +14,16 @@ candies, names, sounds, wording or look, and don't look them up.
   So only candies popped *between you and a mallow* bring it closer.
 - **Home**: a mallow that reaches your end drops into your cocoa. A new one appears in the middle row.
 - **Closer is harder**: the nearer a mallow is to you, the fewer candies are left on your side of it, and the more on theirs.
-- **Specials** stay on the board and only their maker can set them off (the user asked for this on 2026-12-27): matched, swapped or caught in a blast by the
-  other player, one pops like a plain candy, so you can still get rid of theirs. A ring in the maker's color shows whose it is. A swirl of theirs moves like
+- **Fair from both ends**: the deal is the same turned half way round, and whatever happens in the same step is taken in turns or from each player's own end
+  (`fairly` in src/engine.js). tests/mirror_test.js plays every round turned round as well and wants the same board. Before that the near seat won 51.5% in Full house.
+- **Zones** (the user asked for this on 2026-12-27): the two rows at each end belong to the player there, and only they can swap a piece in them. The five in
+  the middle are shared. A swap across the line counts as in the zone. Matches, blasts and falling candies cross freely, and a yank can still take a mallow out of
+  the other player's rows (otherwise nothing answers a mallow waiting at their pan). Three rows each was measured too: the board was shaken about twice as often
+  and only a third of it was contested. `CFG.zone`; it touches nothing on one shared device, where each half is already its player's.
+- **Switching sides** (also asked for on 2026-12-27): a special that comes to rest in the other player's zone is theirs from then on, so pulling a column
+  pulls specials too. One made in a zone belongs to that zone's player. Swapped in, it changes hands once the swap counts.
+- **Specials** stay on the board and only their owner can set them off (the user asked for this on 2026-12-27): matched, swapped or caught in a blast by the
+  other player, one pops like a plain candy, so you can still get rid of theirs. A ring in the owner's color shows whose it is. A swirl of theirs moves like
   a mallow: only with a candy that makes a match. Four in a line make a *rolling pin* (pops its row), an L or T makes a
   *fizz* (pops around it), five in a line make a *swirl* (swap it with a candy to pop all of that color).
 - **Swap a mallow** (the user asked for this on 2026-12-27): a mallow changes places with a candy next to it, sideways, up or down, if that candy makes a

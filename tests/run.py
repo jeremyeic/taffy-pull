@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Rules and balance in macOS's jsc (no Node needed).
-  run.py                      the tests (rules_test.js, sync_test.js)
+  run.py                      the tests (rules_test.js, mirror_test.js, sync_test.js)
   run.py sync N               N whole matches over bad lines
-  run.py play LEVEL LEVEL N [twist]   N rounds between two computer players, and what they were like"""
+  run.py play LEVEL LEVEL N [twist] ['{"cfg":{"zone":3}}']   N rounds between two computer players, and what they were like"""
 import os, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JSC = '/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc'
+def mirrored(e):
+    # for mirror_test.js: every coin flip in the rules can be turned round
+    a = 'const c = kind === GOLD && free.includes(3) ? 3 : free[rnd(s, free.length)]'; assert 's.t & 1' in e and a in e
+    return 'const MIR = { on: 0 };\n' + e.replace('s.t & 1', '((s.t & 1) ^ MIR.on)').replace(a, 'const z_ = rnd(s, free.length), c = kind === GOLD && free.includes(3) ? 3 : free[MIR.on ? free.length - 1 - z_ : z_]')
 def run(test, head='', src=('engine.js', 'bot.js', 'session.js')):
     js = head + '\n'.join(open(os.path.join(R, 'src', f), encoding='utf-8').read() for f in src if os.path.exists(os.path.join(R, 'src', f))) + '\n' + open(os.path.join(R, 'tests', test), encoding='utf-8').read()
+    if test == 'mirror_test.js': js = mirrored(js)
     with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as t: t.write(js)
     p = subprocess.run([JSC, t.name], capture_output=True, text=True); os.unlink(t.name); return p
 if __name__ == '__main__':
@@ -28,14 +33,14 @@ if __name__ == '__main__':
         print(f"  lead changes {m(lambda r: r['lead']):.2f}  winner was behind {m(lambda r: r['behind']):.2f}  half-time leader wins {sum(r['half'] == r['w'] for r in rows if r['half'] >= 0) / max(1, sum(r['half'] >= 0 for r in rows)):.2f}")
         print(f"  near misses (one row from home, then pulled back) {m(lambda r: r['saves']):.1f}   direction changes per mallow {m(lambda r: r['turns']):.1f}   seconds a mallow lives {m(lambda r: r['life']) / 30:.1f}")
         print(f"  matches open {m(lambda r: r['open']):.1f}  lowest {m(lambda r: r['low']):.1f}  shakes {m(lambda r: r['shake']):.2f}   pops from cascades {m(lambda r: r['casc']):.2f}  homes by cascade {m(lambda r: r['cascHome']):.2f} by yank {m(lambda r: r['yankHome']):.2f}")
-        print(f"  specials {m(lambda r: r['made']):.1f} (pin {m(lambda r: r['m1']):.1f} fizz {m(lambda r: r['m2']):.1f} swirl {m(lambda r: r['m3']):.2f})  set off by the other {m(lambda r: r['stolen']):.2f}  yanks {m(lambda r: r['yanks']):.1f}  stuck {m(lambda r: r['nope']):.1f}  robbed {m(lambda r: r['robbed']):.1f} slips {m(lambda r: r['slip']):.1f}")
+        print(f"  specials {m(lambda r: r['made']):.1f} (pin {m(lambda r: r['m1']):.1f} fizz {m(lambda r: r['m2']):.1f} swirl {m(lambda r: r['m3']):.2f})  switched, then set off {m(lambda r: r['stolen']):.2f}  yanks {m(lambda r: r['yanks']):.1f}  stuck {m(lambda r: r['nope']):.1f}  robbed {m(lambda r: r['robbed']):.1f} slips {m(lambda r: r['slip']):.1f}")
         sys.exit()
     if sys.argv[1:2] == ['sync']:
         with ThreadPoolExecutor(6) as ex: out = list(ex.map(lambda k: run('sync_test.js', f'const MATCHES={int(sys.argv[2]) // 6 + 1},FROM={k * 100000 + int(sys.argv[3] if len(sys.argv) > 3 else 0)};\n'), range(6)))
         for p in out: print(p.stdout + p.stderr)
         sys.exit(any(p.returncode or 'all passed' not in p.stdout for p in out))
     bad = 0
-    for t in ('rules_test.js', 'sync_test.js'):
+    for t in ('rules_test.js', 'mirror_test.js', 'sync_test.js'):
         if not os.path.exists(os.path.join(R, 'tests', t)): continue
         p = run(t); print('== ' + t + '\n' + p.stdout + p.stderr); bad |= p.returncode or 'FAIL' in p.stdout or 'all passed' not in p.stdout
     sys.exit(1 if bad else 0)

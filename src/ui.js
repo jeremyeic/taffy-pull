@@ -74,7 +74,7 @@ const UI = (() => {
   function sit(s, seat = 0) { S = s; me = seat; DRAW.reset(); fronts = -1; ended = 0; sel = [0, 0]; hold.clear(); closeOver(); bars(); show('table'); last = 0; }
   function fit() {
     const w = $('#app').clientWidth, h = $('#app').clientHeight, cs = getComputedStyle(document.documentElement), px = k => { probe.style.height = `var(${k})`; return probe.offsetHeight; }, st = px('--st'), sb = px('--sb'), sl = px('--sl'), sr = px('--sr'), side = w > h * 1.12;
-    $('#table').classList.toggle('side', side); $('#table').classList.toggle('teach', !!lesson); $('#table').classList.toggle('duo', S && S.mode === 'duo'); const them = $('.bar.them'), mine = $('.bar.mine'), les = lesson ? 84 : 52;
+    $('#table').classList.toggle('side', side); $('#table').classList.toggle('teach', !!lesson); $('#table').classList.toggle('duo', S && S.mode === 'duo'); const them = $('.bar.them'), mine = $('.bar.mine'), les = lesson ? Math.max(84, side ? 0 : $('#lesson').offsetHeight + 4) : 52;     // the lesson's card is as tall as its words
     const G = DRAW.layout(w, h, side ? { x: sl + 12, y: st + (lesson ? 88 : 56), w: w - sl - sr - 24, h: h - st - sb - (lesson ? 94 : 62) } : { x: sl + 12, y: st + les + 4, w: w - sl - sr - 24, h: h - st - sb - les - 60 }, side);
     if (!side) { const top = G.oy - DRAW.FAR * G.C, bot = G.oy + G.bh + DRAW.FAR * G.C; them.style.top = Math.max(st + 3, (st + top - 46) / 2 + (st + top - 46 > 24 ? (top - 46 - st) / 2 - 8 : 0)) + 'px'; mine.style.top = Math.min(h - sb - 46, bot + Math.min(10, (h - sb - bot - 46) / 2)) + 'px'; mine.style.bottom = 'auto'; } else { them.style.top = mine.style.top = ''; }
     const a = $('#app').getBoundingClientRect(); DRAW.meters = [0, 1].map(p => { const e = $(`.bar.p${p} .arm`); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height }; });
@@ -132,8 +132,9 @@ const UI = (() => {
     const duo = S.mode === 'duo', mine = duo || e.p === me, k = { me: mine };
     if (e.e === 'swap') SFX.play('swap', k); else if (e.e === 'match') SFX.play('pop', { n: e.n, me: mine }); else if (e.e === 'made' || e.e === 'roll' || e.e === 'fizz' || e.e === 'swirl' || e.e === 'yank') SFX.play(e.e, k); else if (e.e === 'pull') SFX.play('pull', { n: e.n, me: mine });
     else if (e.e === 'full') { if (mine) { SFX.play('full', k); if (!lesson && !duo && (P.yanked || 0) < 3) tip('Your arm is full. Swipe a mallow <b>toward you</b> to yank it.', 3400); } } else if (e.e === 'home') SFX.play(e.gold ? 'gold' : 'home', { n: e.n, me: mine }); else if (e.e === 'arrive') { if (e.gold) SFX.play('golden'); }
+    else if (e.e === 'claim') { SFX.play(mine ? 'made' : 'robbed', k); if (!duo && (P.claim || 0) < 2) { P.claim = (P.claim || 0) + 1; save(); tip(mine ? 'A special landed in your two rows, so it’s <b>yours</b> now.' : 'A special landed in their two rows, so it’s <b>theirs</b> now.', 3000); } }
     else if (e.e === 'carry') SFX.play('pull', { n: 1, me: mine });
-    else if (e.e === 'nope') { if (mine) { SFX.play('nope', k); if (e.o && !duo && (P.theirs || 0) < 3) { P.theirs = (P.theirs || 0) + 1; save(); tip('That special is theirs. <b>Only its maker</b> can set it off.', 3000); } else if (e.m && !duo && (P.mal || 0) < 2) { P.mal = (P.mal || 0) + 1; save(); tip('A mallow swaps when the candy it trades with <b>makes a match</b>.', 3000); } } } else if (e.e === 'robbed') { if (mine) SFX.play('robbed', k); } else if (e.e === 'time') SFX.play('time'); else if (e.e === 'extra') { SFX.play('go'); tip('Level! The next mallow home wins.', 3000); } else if (e.e === 'shake') SFX.play('shuffle');
+    else if (e.e === 'nope') { if (mine) { SFX.play('nope', k); if (e.o && !duo && (P.theirs || 0) < 3) { P.theirs = (P.theirs || 0) + 1; save(); tip('That special is theirs. <b>Only they</b> can set it off.', 3000); } else if (e.m && !duo && (P.mal || 0) < 2) { P.mal = (P.mal || 0) + 1; save(); tip('A mallow swaps when the candy it trades with <b>makes a match</b>.', 3000); } } } else if (e.e === 'robbed') { if (mine) SFX.play('robbed', k); } else if (e.e === 'time') SFX.play('time'); else if (e.e === 'extra') { SFX.play('go'); tip('Level! The next mallow home wins.', 3000); } else if (e.e === 'shake') SFX.play('shuffle');
   }
   function tick() { requestAnimationFrame(tick); step(Date.now()); }
   function step(now) {
@@ -163,13 +164,18 @@ const UI = (() => {
   function swap(p, idA, idB) { sel[p] = 0; lastAct[p] = Date.now(); hint = null; if (!S.playing()) return; if (S.mode === 'duo') { const a = E.where(S.live, idA), b = E.where(S.live, idB), q = a < 0 || b < 0 ? 2 : E.sideOf(a, b); if (q < 2) p = q; }   // one device: whose half the swap is in; along the middle row, whose side the finger was on
     if (S.live.stick[p] > S.live.t) return; S.act(p, { a: idA, b: idB }); }
   function yank(p, id) { sel[p] = 0; lastAct[p] = Date.now(); if (S.playing()) S.act(p, { y: id }); }
+  // The other player's rows: nothing happens there, and the rows say so.
+  const theirs = i => S.mode !== 'duo' && E.zoneOf(S.live, i) === 1 - me;
+  function keepOff() { sel[me] = 0; lastAct[me] = Date.now(); if (!S.playing()) return; DRAW.bar(1 - me, Date.now()); SFX.play('robbed', { me: true }); if ((P.off || 0) < 3) { P.off = (P.off || 0) + 1; save(); tip('Those two rows are theirs. <b>Only they</b> can swipe there.', 2600); } }
   // From place i to its neighbor j: a mallow moved toward your end with a full arm is a yank, anything else a swap.
   function trade(p, i, j) {
     const s = S.live; if (E.isMallow(s.k[i]) && E.col(i) === E.col(j)) { const end = E.row(j) > E.row(i) ? 0 : 1; if ((S.mode === 'duo' || end === p) && s.arm[end] >= s.cfg.arm) return yank(end, s.id[i]); }
+    if (theirs(i) || theirs(j)) return keepOff();
     if (s.k[j] !== E.EMPTY) swap(p, s.id[i], s.id[j]);
   }
   fx.addEventListener('pointerdown', e => {
     e.preventDefault(); $('#faces').classList.remove('on'); if (!S || !S.live) return; const [x, y] = spot(e), t = DRAW.pick(x, y); if (!t) return; const p = seatFor(x, y), s = S.live; try { fx.setPointerCapture(e.pointerId); } catch (_) {}
+    { const i = E.where(s, t.id); if (i >= 0 && theirs(i) && !(E.isMallow(s.k[i]) && s.arm[p] >= s.cfg.arm)) { hold.set(e.pointerId, { used: true, p }); return keepOff(); } }     // a mallow there can still be yanked
     if (sel[p] && sel[p] !== t.id && S.playing()) { const a = E.where(s, sel[p]), b = E.where(s, t.id); if (a >= 0 && b >= 0 && E.near(a, b)) { trade(p, a, b); sel[p] = 0; hold.set(e.pointerId, { used: true, p }); return; } }
     const again = sel[p] === t.id; sel[p] = t.id; S.finger(p, t.id); hold.set(e.pointerId, { p, id: t.id, x, y, again }); if (S.playing()) SFX.play('lift', { me: true });
   });
@@ -193,7 +199,7 @@ const UI = (() => {
     { rows: 'abcdefa cdefabc efabcde abcdefa cdefabc efabcde abcdefa cdaMabc eabacde', lit: [[7, 2], [8, 2]], text: 'So close! Pop the candy under it to bring it <b>home</b>.', done: 'home' },
     { rows: 'abcdefa cdefabc efabcde abcdefa cdeMabc efaecde abceefa cdefabc efabcde', lit: [[4, 3], [4, 2]], text: 'Mallows swap too, <b>even sideways</b>, if the candy makes a match. Swipe this one onto its neighbor.', done: 'carry' },
     { rows: 'abcdefa cdefabc efabcde abcdefa cdefabc efabcde abcMefa cdefabc efabcde', arm: 1, mal: 1, text: 'Every pop fills your arm. It’s full now, so <b>swipe the mallow itself</b> toward you.', done: 'home' },
-    { rows: 'abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcdefa cdafabc aabbcde', lit: [], live: 1, text: 'The other player pulls too, at the same time. Beat <b>Sprout</b> to two mallows.' },
+    { rows: 'abcdefa cdefabc efabcde abcdefa cdeMabc efabcde abcdefa cdafabc aabbcde', lit: [], live: 1, text: 'Sprout pulls too! Only you can swipe in <b>your two rows</b>, only they in theirs. First to two mallows.' },
   ];
   function teach(from) { lesson = { n: 0, lit: [], from, at: 0 }; const s = SES.make({ mode: 'solo', names: ['You', 'Sprout'], level: 0, twists: false }); S = s; me = 0; $('#lesson').classList.add('on'); closeOver(); lessonStep(0); bars(); show('table'); }
   function lessonStep(n) {
@@ -207,7 +213,7 @@ const UI = (() => {
     if (lesson.next && now > lesson.next) return lessonStep(lesson.n + 1);
     const L = LESSON[lesson.n]; if (!L.live && !lesson.next && !lesson.lit.length && now - lesson.idle > 2600 && E.quiet(s)) { lessonStep(lesson.n); tip('Let’s try that one again.', 1800); }
     if (L.live && s.over && !lesson.won) { lesson.won = now; SFX.play(s.over.p === 0 ? 'win' : 'level', { me: true }); }
-    if (lesson.won && now - lesson.won > 1200) { P.learned = true; save(); $('#lesson').classList.remove('on'); over('learned', `<div class="pop w0"><h2>${s.over.p === 0 ? 'You’ve got it!' : 'Nearly!'}</h2><p>Four in a line make a rolling pin, an L or T makes a fizz, five make a swirl. Only you can set off your own. A swap that matches nothing sticks your hands for a second.</p><div class="acts"><button class="b" data-act="${net ? 'tolobby' : 'solo'}">${net ? 'Back to your game' : 'Play the computer'}</button><button class="b small plain" data-act="${net ? 'guide' : 'home'}">${net ? 'How to play' : 'Done'}</button></div></div>`, true); }
+    if (lesson.won && now - lesson.won > 1200) { P.learned = true; save(); $('#lesson').classList.remove('on'); over('learned', `<div class="pop w0"><h2>${s.over.p === 0 ? 'You’ve got it!' : 'Nearly!'}</h2><p>Four in a line make a rolling pin, an L or T makes a fizz, five make a swirl. Only you can set off yours, unless one lands in their two rows: then it’s theirs. A swap that matches nothing sticks your hands for a second.</p><div class="acts"><button class="b" data-act="${net ? 'tolobby' : 'solo'}">${net ? 'Back to your game' : 'Play the computer'}</button><button class="b small plain" data-act="${net ? 'guide' : 'home'}">${net ? 'How to play' : 'Done'}</button></div></div>`, true); }
   }
   function endLesson() { lesson = null; $('#lesson').classList.remove('on'); closeOver(); S = null; if (net) go('lobby', { road: net.line.state }); else home(); }
 
@@ -219,7 +225,8 @@ const UI = (() => {
     ${g('mallow', 'Swap a mallow', 'It trades places with a candy beside, above or below it, as long as the candy makes a match. Sideways, it changes column.')}
     ${g('yank', 'Yank', 'Every pop fills your arm. When it’s full, swipe a mallow toward you: two rows, at once. If you’re two behind, your arm fills faster.')}
     ${g('goo', 'Sticky fingers', 'A swap that matches nothing sticks your hands for a second. If they beat you to it, it doesn’t.')}
-    <h3>Specials</h3><p>They stay on the slab, ringed in the color of whoever made them, and <b>only their maker can set them off</b>. Popped by the other player, one is just a candy. Swap two of yours together for something bigger.</p>
+    ${g('zone', 'Your two rows', 'The two tinted rows at your end are yours: only you can swipe there. The two at the far end are theirs, and the middle is for both. A yank can still pull a mallow out of their rows.')}
+    <h3>Specials</h3><p>The ring shows whose it is, and <b>only that player can set it off</b>. Whoever makes one owns it, but if it lands in the other player’s two rows, <b>it becomes theirs</b>. Popped by the wrong player, it’s just a candy. Swap two of yours together for something bigger.</p>
     ${g('pin', 'Rolling pin', 'Four in a line. Pops its whole row.')}${g('fizz', 'Fizz', 'An L or a T. Pops everything around it.')}${g('swirl', 'Swirl', 'Five in a line. Swap it with a candy to pop every one of that color.')}
     <h3>The last twenty seconds</h3>${g('gold', 'Golden mallow', 'It comes in near the end and counts as two. If you’re level on time, the next mallow home wins.')}
     <h3>Twists</h3><p>From the second round, each round can bring one. Whoever lost the last round starts with half an arm.</p>${Object.entries(E.TWISTS).filter(([k]) => k !== 'plain').map(([, t]) => `<p style="margin-top:7px"><b>${t.name}.</b> ${t.line}</p>`).join('')}
@@ -273,6 +280,7 @@ const UI = (() => {
     for (const k of ['c0', 'c1', 'c2', 'c3', 'c4', 'swirl']) pic[k] = DRAW.still(k, 72, (g, put, z) => put(k, z * 1.12)); pic.gold = DRAW.still('gold', 72, (g, put, z) => { put('gold', z * 1.18); DRAW.face(g, z / 2, z * .58, z * .9, 'grin'); });
     pic.pin = DRAW.still('pin', 72, (g, put, z) => { put('c4', z * 1.05); put('pin', z * 1.1); }); pic.fizz = DRAW.still('fizz', 72, (g, put, z) => { put('c5', z * .98); put('fizz', z * 1.12); });
     pic.yank = DRAW.still('yank', 72, (g, put, z) => { put('mallow', z * .92, 0, -z * .1); DRAW.face(g, z / 2, z * .42, z * .74, 'wow'); g.lineCap = g.lineJoin = 'round'; for (const [c, w] of [['#fff', 11], [DRAW.COL[0], 6]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(z * .34, z * .80); g.lineTo(z / 2, z * .93); g.lineTo(z * .66, z * .80); g.stroke(); } });
+    pic.zone = DRAW.still('zone', 72, (g, put, z) => { g.fillStyle = '#f4e9e1'; g.beginPath(); g.roundRect(z * .17, z * .04, z * .66, z * .92, 8); g.fill(); g.save(); g.clip(); for (const p of [0, 1]) { const y = p ? z * .04 : z * .69; g.globalAlpha = .38; g.fillStyle = DRAW.COL[p]; g.fillRect(z * .17, y, z * .66, z * .27); g.globalAlpha = 1; g.fillRect(z * .17, p ? z * .3 : z * .67, z * .66, z * .035); } g.restore(); put('c4', z * .28, 0, z * .33); put('c2', z * .28, 0, -z * .33); put('mallow', z * .3); });
     pic.goo = DRAW.still('goo', 72, (g, put, z) => { DRAW.splat(g, z / 2, z / 2, z * .92, DRAW.COL[0], 0); put('c3', z * .86); });
     pic.duo = DRAW.still('duo', 200, (g, put, z) => { g.fillStyle = '#f1dfd0'; g.beginPath(); g.roundRect(z * .3, z * .1, z * .4, z * .8, 16); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(z * .33, z * .19, z * .34, z * .62, 6); g.fill(); for (const p of [0, 1]) { g.fillStyle = DRAW.COL[p]; g.beginPath(); g.roundRect(z * .33, p ? z * .125 : z * .825, z * .34, z * .05, 6); g.fill(); g.globalAlpha = .13; g.fillRect(z * .33, p ? z * .19 : z * .5, z * .34, z * .31); g.globalAlpha = 1; g.strokeStyle = DRAW.COL[p]; g.lineWidth = 5; g.lineCap = g.lineJoin = 'round'; const y = p ? z * .3 : z * .7, d = p ? -1 : 1; g.beginPath(); g.moveTo(z * .5, y - d * z * .04); g.lineTo(z * .5, y + d * z * .05); g.moveTo(z * .46, y + d * z * .015); g.lineTo(z * .5, y + d * z * .055); g.lineTo(z * .54, y + d * z * .015); g.stroke(); } put('mallow', z * .2); DRAW.face(g, z / 2, z / 2, z * .16, 'calm'); });
   }

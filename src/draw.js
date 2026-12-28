@@ -50,8 +50,12 @@ const DRAW = (() => {
     B.restore();
     // shallow squares, like a tray pressed into the marble
     for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { const [a, b, p, q] = span(r, c, r + 1, c + 1), k = C * .035; B.fillStyle = (r + c) & 1 ? 'rgba(150,96,78,.085)' : 'rgba(150,96,78,.035)'; rr(B, a + k, b + k, p - 2 * k, q - 2 * k, C * .17); B.fill(); }
-    // the middle line
-    { const [a, b, p, q] = span(4.5 - .02, .1, 4.5 + .02, 6.9); B.fillStyle = 'rgba(120,70,54,.0)'; B.fillRect(a, b, p, q); }
+    // each player's own rows, in their color, with a line where the shared part starts
+    for (const e of [0, 1]) {
+      const k = e ? view : 1 - view, z = E.CFG.zone, u = e ? 9 - z : z, [a, b, p, q] = span(e ? u : -PV, 0, e ? 9 + PV : u, 7); if (!z) continue;
+      B.globalAlpha = .2; B.fillStyle = COL[k]; B.fillRect(a, b, p, q); B.globalAlpha = 1;
+      for (const [c, lw] of [['#fff', .1], [COL[k], .05]]) { const [x0, y0] = xy(u, 0), [x1, y1] = xy(u, 7); B.strokeStyle = c; B.lineWidth = C * lw; B.beginPath(); B.moveTo(x0, y0); B.lineTo(x1, y1); B.stroke(); }
+    }
     for (const e of [0, 1]) {                                          // each end: where candies wait, then the pan
       const u0 = e ? 9 : -PV, [a, b, p, q] = span(u0, 0, u0 + PV, 7), gr = side ? B.createLinearGradient(a, 0, a + p, 0) : B.createLinearGradient(0, b, 0, b + q), out = (e === 1) !== side;
       gr.addColorStop(out ? 0 : 1, 'rgba(120,66,48,.02)'); gr.addColorStop(out ? 1 : 0, 'rgba(120,66,48,.20)'); B.fillStyle = gr; B.fillRect(a, b, p, q);
@@ -104,9 +108,10 @@ const DRAW = (() => {
     } else if (e.e === 'roll') { const [, y] = at(e.i), [x] = at(e.i); rings.push({ line: 1, i: e.i, color: COL[p], t: now, life: 340 }); jolt = Math.max(jolt, .5); crumbs(x, y, CREAM, 8, now); }
     else if (e.e === 'fizz') { const [x, y] = at(e.i); rings.push({ x, y, r0: C * .3, r1: C * (e.kind === 'fizz2' ? 2.7 : 1.8), color: '#ffffff', t: now, life: 360, w: C * .3 }); rings.push({ x, y, r0: C * .2, r1: C * (e.kind === 'fizz2' ? 2.5 : 1.6), color: COL[p], t: now + 40, life: 340, w: C * .1 }); crumbs(x, y, '#e6f7ff', 14, now, 1.4); jolt = Math.max(jolt, .7); }
     else if (e.e === 'swirl') { const [x, y] = at(e.i); e.cells.slice(0, 24).forEach((i, k) => { const [a, b] = at(i); rings.push({ beam: 1, x, y, a, b, color: CRUMB[e.color] || COL[p], t: now + k * 6, life: 320 }); }); jolt = Math.max(jolt, .8); }
-    else if (e.e === 'made') { const [x, y] = at(e.i); rings.push({ x, y, r0: C * .7, r1: C * .4, color: '#fff', t: now, life: 300, w: C * .12 }); }
+    else if (e.e === 'made') { const [x, y] = at(e.i); if (e.own !== p && me !== null) say(e.own === me ? 'Yours!' : 'Theirs!', x, y, COL[e.own], now, .4); rings.push({ x, y, r0: C * .7, r1: C * .4, color: '#fff', t: now, life: 300, w: C * .12 }); }
     else if (e.e === 'yank') { jolt = 1; const [x, y] = at(e.i); say('Yank!', x, y - C * .98 * (G.side ? 1 : mineUp), COL[p], now, .58); crumbs(x, y, CREAM, 10, now); }
     else if (e.e === 'carry') { const [x, y] = at(e.i); rings.push({ x, y, r0: C * .5, r1: C * .82, color: COL[p], t: now, life: 300, w: C * .1 }); crumbs(x, y, CREAM, 6, now, .8); }
+    else if (e.e === 'claim') { const [x, y] = at(e.i); rings.push({ x, y, r0: C * .95, r1: C * .47, color: COL[p], t: now, life: 340, w: C * .13 }); crumbs(x, y, COL[p], 8, now, .8); if (me !== null) say(p === me ? 'Yours now!' : 'Theirs now!', x, y - C * .1, COL[p], now, .4); }
     else if (e.e === 'nope') { goo = { id: e.id, p, i: e.i, t: now }; }
     else if (e.e === 'robbed') { const [x, y] = at(e.i); if (me === null || p === me) say('Too late!', x, y, COCOA, now, .4); }
     else if (e.e === 'home') {
@@ -114,7 +119,8 @@ const DRAW = (() => {
     } else if (e.e === 'arrive') { const [x, y] = at(e.i); crumbs(x, y, e.gold ? '#ffc21a' : '#ffffff', 16, now, 1.1); rings.push({ x, y, r0: C * .2, r1: C * 1.1, color: e.gold ? '#ffb400' : '#fff', t: now, life: 480, w: C * .16 }); if (e.gold) say('Worth two!', x, y - C * .75, '#b86b00', now, .46); born.set(e.id, now); }
     else if (e.e === 'shake') { jolt = 1.3; const [x, y] = xy(4.5, 3.5); say('Shake!', x, y, COCOA, now, .8); }
   }
-  const born = new Map();
+  const born = new Map(); let barred = null;                          // someone swiped in the other player's rows: they light up
+  const bar = (p, now) => { barred = { p, t: now }; };
   function reset() { bits = []; words = []; flights = []; rings = []; goo = null; jolt = 0; pend = [0, 0]; shown.clear(); born.clear(); used = null; winds = -1; }
 
   // ----- a frame -----
@@ -139,6 +145,7 @@ const DRAW = (() => {
     if (shown.size > pos.length) for (const id of shown.keys()) if (!keep.has(id)) shown.delete(id);
     ends(s, now, o);
     X.save(); { const [x, y, w, h] = span(-PV, -.1, 9 + PV, 7.1); X.beginPath(); X.rect(x, y, w, h); X.clip(); }
+    if (barred && now - barred.t < 520) { const z = s.cfg.zone, e = barred.p === view, q = 1 - (now - barred.t) / 520, [x, y, w, h] = e ? span(9 - z, 0, 9 + PV, 7) : span(-PV, 0, z, 7); X.globalAlpha = .5 * q; X.fillStyle = COL[barred.p]; X.fillRect(x, y, w, h); X.globalAlpha = 1; }
     ropes(s, now, o);
     waits(s, now);
     // candies, then what is being carried, then the mallows
@@ -288,6 +295,6 @@ for (let m = -14; m <= 14; m++) { const o = m / 14, hi = .66 * Math.exp(-(((o + 
   }
   const still = (name, size, draw) => { const c = canvas(size * 2, size * 2), g = c.getContext('2d'); g.scale(2, 2); g.imageSmoothingQuality = 'high'; const put = (n, z = size, dx = 0, dy = 0) => img[n] && g.drawImage(img[n], (size - z) / 2 + dx, (size - z) / 2 + dy, z, z); draw ? draw(g, put, size) : put(name); return c.toDataURL(); };
 
-  return { load, mount, layout, frame, event, reset, pick, face, splat, hero, still, uv, xy, strand, COL, DEEP, PALE, FAR, PV, PH,
+  return { load, mount, layout, frame, event, bar, reset, pick, face, splat, hero, still, uv, xy, strand, COL, DEEP, PALE, FAR, PV, PH,
     get G() { return G; }, set calm(v) { calm = v; }, get calm() { return calm; }, set meters(v) { meters = v; }, flight(goal, flip) { for (const f of flights) if (!f.goal) { f.goal = goal[f.p]; f.flip = flip && f.p !== view; } }, half: (x, y) => uv(x, y)[0] > 4.5, cellAt, get busy() { return flights.length > 0; } };
 })();

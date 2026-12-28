@@ -11,7 +11,8 @@ An original game: its rules, characters, candies, words, music and sounds are it
 - **Match** three or more: they pop, and the column slides toward whoever made the match. New candies come in from the far end,
   so only candies popped *between you and a mallow* bring it closer.
 - **Swap a mallow** with a candy next to it, sideways too, as long as the candy makes a match.
-- **Bigger matches** leave a special that only its maker can set off (the ring shows whose it is): four in a line a rolling pin, an L or T a fizz, five a swirl.
+- **Bigger matches** leave a special that only you can set off (the ring shows whose it is): four in a line a rolling pin, an L or T a fizz, five a swirl.
+- **Your two rows:** only you can swipe in the two rows at your end, and only they can in theirs. A special that lands in the other player's rows becomes theirs.
 - **Yank:** every candy you pop fills your arm. When it's full, swipe a mallow toward you and drag it two rows.
 - **Sticky fingers:** a swap that matches nothing sticks your hands for a moment.
 - Two minutes, best of three. A golden mallow worth two turns up near the end. Rounds after the first can bring a twist.

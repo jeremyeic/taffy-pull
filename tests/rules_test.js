@@ -2,8 +2,9 @@
 let bad = 0, n = 0; const ok = (c, m) => { n++; if (!c) { bad++; print('FAIL ' + m); } };
 const { W, H, cell } = E;
 // A board from nine rows of letters: a-f candies, M mallow, G golden, S swirl, A-F with a rolling pin, u-z (= a-f) with a fizz. Row 8 (last) is player 0's end.
+// zone: rows at each end that are that player's own; none unless a test is about them.
 function board(rows, o = {}) {
-  const s = E.newRound(Object.assign({ seed: 5 }, o)); rows = rows.trim().split(/\s+/);
+  const s = E.newRound(Object.assign({ seed: 5 }, o)); s.cfg.zone = o.zone || 0; rows = rows.trim().split(/\s+/);
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { const ch = rows[r][c], i = cell(r, c); s.sp[i] = 0; const x = 'abcdef'.indexOf(ch), X = 'ABCDEF'.indexOf(ch), z = 'uvwxyz'.indexOf(ch); s.k[i] = ch === 'M' ? 8 : ch === 'G' ? 9 : ch === 'S' ? 6 : x >= 0 ? x : X >= 0 ? (s.sp[i] = 1, X) : (s.sp[i] = 2, z); }
   return s;
 }
@@ -96,25 +97,52 @@ const FLAT = `abcdefa cdefabf efabcfe abcdefa cdeMabc efabcde abcdefa cdefabc ef
     ok(n(two(p, p), 'pop') === 14, 'two of their own: two rows'); ok(!n(two(p, 1 - p), 'pop') && !n(two(1 - p, 1 - p), 'pop'), 'one of each, or two of the other’s: nothing');
   }
 }
+{ // zones: only the player who sits there swaps in the two rows at an end; blasts, falls and yanks cross
+  ok(E.CFG.zone === 2, 'two rows each'); const Z = { zone: 2 }, n = (e, w) => e.filter(x => x.e === w).length;
+  const flip = [(r, c) => [r, c], (r, c) => [8 - r, 6 - c]];           // the same place seen from the other end
+  for (const p of [0, 1]) {
+    const F = flip[p], C = (r, c) => cell(...F(r, c)), LINE = [[8, 0, 0], [8, 1, 0], [8, 2, 1], [7, 2, 0], [7, 1, 4], [7, 3, 5], [6, 2, 3], [8, 3, 4]];
+    const mk = () => { const s = board(FLAT, Z); for (const [r, c, k] of LINE) s.k[C(r, c)] = k; return s; };
+    let s = mk(); ok(E.fits(s, C(7, 2), C(8, 2), p) && !E.fits(s, C(7, 2), C(8, 2), 1 - p), 'a match there is a move only for its owner'); ok(E.moves(s, 1 - p).every(m => m.every(i => E.zoneOf(s, i) !== p)), 'none of the other’s moves touch it');
+    swipe(s, 1 - p, F(7, 2), F(8, 2)); let e = s.ev.concat(settle(s, 9)); ok(!n(e, 'swap') && n(e, 'slip') === 1 && s.stick[1 - p] <= s.t, 'the other player’s swipe does nothing, and doesn’t stick'); s = mk(); swipe(s, p, F(7, 2), F(8, 2)); ok(n(settle(s, 9), 'match') === 1, 'their own works');
+    s = mk(); swipe(s, 1 - p, F(6, 0), F(7, 0)); ok(!n(s.ev, 'swap'), 'across the line counts as in the zone'); s = mk(); swipe(s, 1 - p, F(6, 0), F(5, 0)); ok(n(s.ev, 'swap') === 1, 'and the middle is for both');
+    // a yank can still take a mallow out
+    s = board(FLAT, Z); s.k[C(7, 5)] = E.MALLOW; let id = s.id[C(7, 5)]; s.arm[1 - p] = s.cfg.arm; E.step(s, [{ p: 1 - p, y: id }]); e = s.ev.concat(settle(s, 11)); ok(n(e, 'yank') === 1 && E.where(s, id) === C(5, 5), 'a yank reaches into it');
+    // a special that lands in the other player's rows changes hands; in the middle it doesn't
+    const fall = (r, own) => { const s = board(FLAT, Z), i = C(r, 6); s.still = 1; s.sp[i] = E.PIN; s.own[i] = own; id = s.id[i]; for (const q of [r + 1, r + 2, r + 3].filter(q => q < 9)) { s.k[C(q, 6)] = E.EMPTY; s.by[C(q, 6)] = p; } let e = []; for (let k = 0; k < 14; k++) { E.step(s); e.push(...s.ev); } const w = E.where(s, id); return { e, own: w < 0 ? -1 : s.own[w], r: w < 0 ? -1 : p ? 8 - E.row(w) : E.row(w) }; };
+    let f = fall(5, 1 - p); ok(f.r === 8 && f.own === p && n(f.e, 'claim') === 1, 'it lands in their rows: theirs now ' + JSON.stringify([f.r, f.own])); f = fall(3, 1 - p); ok(f.r === 6 && f.own === 1 - p && !n(f.e, 'claim'), 'it stops short of them: still its maker’s ' + JSON.stringify([f.r, f.own])); f = fall(5, p); ok(f.own === p && !n(f.e, 'claim'), 'their own stays theirs');
+    // swapped in: once the swap counts, and not if it goes back
+    const sw = good => { const s = board(FLAT, Z); for (const [r, c, k] of [[6, 0, 0], [6, 1, 0], [6, 2, 3], [7, 2, good ? 0 : 1], [7, 1, 4], [7, 3, 5], [5, 2, 2], [8, 2, 2], [6, 3, 5], [5, 0, 1], [5, 1, 4]]) s.k[C(r, c)] = k; s.sp[C(6, 2)] = E.PIN; s.own[C(6, 2)] = 1 - p; id = s.id[C(6, 2)]; swipe(s, p, F(6, 2), F(7, 2)); let e = []; for (let k = 0; k < 12; k++) { E.step(s); e.push(...s.ev); } const w = E.where(s, id); return { e, own: s.own[w] }; };
+    f = sw(true); ok(f.own === p && n(f.e, 'claim') === 1, 'swapped into their rows by a match: theirs'); f = sw(false); ok(f.own === 1 - p && !n(f.e, 'claim') && n(f.e, 'nope') === 1, 'by a swap that goes back: not');
+  }
+}
 { // fair: the deal and what waits beyond the ends are the same from both ends
   for (let g = 0; g < 200; g++) { const s = E.newRound({ seed: g * 77 + 1, twist: Object.keys(E.TWISTS)[g % 5] }); for (let i = 0; i < E.N; i++) if (s.k[i] !== s.k[E.N - 1 - i]) { ok(false, 'deal ' + g); break; } for (let c = 0; c < W; c++) for (let i = 0; i < 5; i++) if (E.waiting(s, c, 0, i) !== E.waiting(s, W - 1 - c, 1, i)) ok(false, 'waiting ' + g); if (E.runs(s, null).length) ok(false, 'a match in the deal'); }
   ok(true, 'fair');
 }
 { // random rounds: nothing lost, nothing doubled, always the right number of mallows, always an end; a packed round goes on the same
-  let steps = 0, r = 9; const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return (r >>> 8) / 16777216; };
+  let steps = 0, r = 9, claims = 0; const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return (r >>> 8) / 16777216; };
   for (let g = 0; g < 150; g++) {
     const tw = Object.keys(E.TWISTS)[g % 5]; let s = E.newRound({ seed: g * 31 + 3, twist: tw }); const owner = new Map(); const next = [0, 0]; 
     while (!s.over && s.t < 9000) {
       const q = []; for (const p of [0, 1]) if (s.t >= next[p]) { const m = BOT.choose(s, p, { pace: 8, vary: 6, see: .8, slip: .1, plan: g % 3 }, rnd); if (m) q.push(m); next[p] = s.t + 5 + rnd() * 25 | 0; }
       if (s.t % 97 === 0) { const o = E.unpack(JSON.parse(JSON.stringify(E.pack(s)))); if (E.hash(o) !== E.hash(s)) { ok(false, 'pack ' + g); break; } s = o; }
       E.step(s, q); steps++; const ids = new Set(); let m = 0;
-      for (const e of s.ev) if (e.e === 'made') owner.set(e.id, e.p); for (let i = 0; i < E.N; i++) if (s.sp[i] || s.k[i] === E.SWIRL ? s.own[i] !== owner.get(s.id[i]) : s.own[i] !== 2) { ok(false, `round ${g} step ${s.t}: cell ${i} has the wrong owner ${s.own[i]}`); s.over = 1; break; }
+      for (const e of s.ev) { if (e.e === 'made') owner.set(e.id, e.own); if (e.e === 'claim') { if (owner.get(e.id) === e.p) ok(false, 'claimed twice'); owner.set(e.id, e.p); claims++; } }
+      for (let i = 0; i < E.N; i++) if (s.st[i] === E.IDLE && s.own[i] < 2 && E.zoneOf(s, i) === 1 - s.own[i]) { ok(false, `round ${g} step ${s.t}: a special lies in the other player’s zone`); s.over = 1; break; }
+      for (let i = 0; i < E.N; i++) if (s.sp[i] || s.k[i] === E.SWIRL ? s.own[i] !== owner.get(s.id[i]) : s.own[i] !== 2) { ok(false, `round ${g} step ${s.t}: cell ${i} has the wrong owner ${s.own[i]}`); s.over = 1; break; }
       for (let i = 0; i < E.N; i++) { if (s.k[i] === -1) { continue; } if (ids.has(s.id[i])) { ok(false, `round ${g} step ${s.t}: a candy is in two places`); s.over = 1; break; } ids.add(s.id[i]); if (E.isMallow(s.k[i])) m++; if (s.st[i] && s.t1[i] < s.t) { ok(false, `round ${g} step ${s.t}: stuck moving`); s.over = 1; break; } }
       if (m > s.cfg.mallows + 1) { ok(false, 'too many mallows'); break; }
       if (s.t % 401 === 0) { const c = E.clone(s); let k = 0; while (!E.quiet(c) && !c.over && k++ < 400) E.step(c); if (k >= 400) { ok(false, `round ${g}: doesn’t settle when nobody swipes`); break; } }
     }
     if (!(s.over && s.over.how)) ok(false, `round ${g} ends (${s.t}, ${s.phase})`);
   }
-  ok(steps > 1e5, 'steps ' + steps);
+  for (let g = 0, shook = 0; g < 40; g++) {                           // a shake leaves specials where they are
+    const s = E.newRound({ seed: g * 17 + 2 }); let k = 0; for (let i = 0; i < E.N; i++) if (E.isCandy(s.k[i])) s.k[i] = [0, 1, 2, 3, 4, 5][(E.row(i) * 2 + E.col(i)) % 6];
+    if (E.moves(s).length) continue; for (const i of [9, 24, 37, 52]) if (E.isCandy(s.k[i])) { s.sp[i] = 1; s.own[i] = E.zoneOf(s, i) < 2 ? E.zoneOf(s, i) : g & 1; k++; }
+    const was = [...s.id].filter((_, i) => s.sp[i]).join(), at = [...s.id].map((x, i) => s.sp[i] ? i : -1).filter(i => i >= 0).join(); E.step(s); if (!s.ev.some(e => e.e === 'shake')) continue; shook++;
+    if ([...s.id].filter((_, i) => s.sp[i]).join() !== was || [...s.id].map((x, i) => s.sp[i] ? i : -1).filter(i => i >= 0).join() !== at) { ok(false, 'a shake moved a special'); break; } if (g === 39 || shook === 1) ok(shook > 0, 'a shake leaves specials alone');
+  }
+  ok(steps > 1e5 && claims > 100, 'steps ' + steps + ', changed hands ' + claims);
 }
 print(bad ? bad + ' FAILED of ' + n : 'all passed: ' + n + ' checks');

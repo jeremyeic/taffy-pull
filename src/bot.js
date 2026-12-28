@@ -56,11 +56,12 @@ const BOT = (() => {
       }
       if (best !== null && (bv >= 4 || L.plan < 2 || rnd() < .1)) return { p, y: s.id[best] };
     }
-    if (rnd() < L.slip) { const c = Math.floor(rnd() * (W - 1)), r = Math.floor(rnd() * H), a = E.cell(r, c); if (!isMallow(s.k[a]) && !isMallow(s.k[a + 1]) && s.k[a] >= 0 && s.k[a + 1] >= 0) return { p, a: s.id[a], b: s.id[a + 1] }; }
+    if (rnd() < L.slip) { const c = Math.floor(rnd() * (W - 1)), r = Math.floor(rnd() * (H - s.cfg.zone)) + (p ? 0 : s.cfg.zone), a = E.cell(r, c); if (!isMallow(s.k[a]) && !isMallow(s.k[a + 1]) && s.k[a] >= 0 && s.k[a + 1] >= 0) return { p, a: s.id[a], b: s.id[a + 1] }; }
     const can = E.moves(s, p).filter(([a, b]) => s.st[a] === 0 && s.st[b] === 0 && !E.holes(s, col(a)) && !E.holes(s, col(b)));
     const seen = can.filter(() => rnd() < L.see); if (!seen.length) return null;
     let best = null, bv = -1;
     for (const [a, b] of seen) { const v = worth(s, p, a, b, L.plan) + rnd() * (L.plan >= 2 ? .4 : 1.6); if (v > bv) { bv = v; best = [a, b]; } }
+    if (p) best = [best[1], best[0]];                                  // as if swiped toward their own end, whichever end that is
     return { p, a: s.id[best[0]], b: s.id[best[1]] };
   }
   const wait = (level, rnd) => { const L = typeof level === 'number' ? LEVELS[level] : level; return Math.max(8, Math.round(L.pace + (rnd() - .5) * 2 * L.vary)); };
