@@ -28,12 +28,12 @@ const E = (() => {
   const homeRow = p => p ? 0 : H - 1, toward = p => p ? -1 : 1;
 
   // ----- a new round -----
-  function newRound({ seed, twist = 'plain', arm = [0, 0], goal = null }) {
+  function newRound({ seed, twist = 'plain', arm = [0, 0], goal = null, halves = false }) {   // halves: each player swipes only on their own side (one shared device)
     const cfg = cfgOf(twist), s = {
       seed: seed | 0, rng: mix(seed | 0, 77), cfg, twist, t: 0, len: cfg.secs * TPS,
       k: new Int32Array(N).fill(EMPTY), id: new Int32Array(N), sp: new Int32Array(N), st: new Int32Array(N),
       t0: new Int32Array(N), t1: new Int32Array(N), fr: new Int32Array(N), fc: new Int32Array(N), by: new Int32Array(N),
-      used: new Int32Array(W * 2), swaps: [], pend: [null, null], stick: [0, 0], arm: arm.slice(), score: [0, 0], goal: goal || [cfg.goal, cfg.goal],
+      used: new Int32Array(W * 2), swaps: [], pend: [null, null], stick: [0, 0], arm: arm.slice(), score: [0, 0], goal: goal || [cfg.goal, cfg.goal], halves,
       pops: [0, 0], chain: [0, 0], made: [0, 0], yanks: [0, 0], spawnAt: [], tugs: [], gold: 0, nid: 1, phase: 'play', over: null, ev: [],
     };
     const at = cfg.mallows >= 5 ? [1, 2, 3, 4, 5] : [1, 3, 5];
@@ -328,8 +328,11 @@ const E = (() => {
       let lean = 0; for (let i = 0; i < N; i++) if (isMallow(s.k[i])) lean += row(i) - MID;
       return finish(s, lean > 0 ? 0 : lean < 0 ? 1 : 2, 'lean');
     }
-    if ((s.phase === 'play' || s.phase === 'extra') && quiet(s) && moves(s).length < 2) shake(s);
+    if ((s.phase === 'play' || s.phase === 'extra') && quiet(s) && short(s)) shake(s);
   }
+  // whose side a swap is on: 0, 1, or 2 for along the middle row, where either may
+  const sideOf = (a, b) => row(a) + row(b) > MID * 2 ? 0 : row(a) + row(b) < MID * 2 ? 1 : 2;
+  function short(s) { if (s.still) return false; const m = moves(s); if (m.length < 2) return true; if (!s.halves) return false; const n = [0, 0, 0]; for (const [a, b] of m) n[sideOf(a, b)]++; return !n[0] && !n[2] || !n[1] && !n[2]; }
   // One match left or none: the candies change places (the mallows stay where they are).
   function shake(s) {
     const at = []; for (let i = 0; i < N; i++) if (!isMallow(s.k[i])) at.push(i);
@@ -338,7 +341,7 @@ const E = (() => {
       const list = was.slice(); for (let i = list.length - 1; i > 0; i--) { const j = rnd(s, i + 1); [list[i], list[j]] = [list[j], list[i]]; }
       if (tries > 100) list.forEach(x => { if (isCandy(x.k)) x.k = rnd(s, s.cfg.colors); });
       at.forEach((i, n) => { s.k[i] = list[n].k; s.id[i] = list[n].id; s.sp[i] = list[n].sp; });
-      if (!runs(s, null).length && moves(s).length >= 5) { at.forEach((i, n) => slide(s, i, list[n].r, list[n].c, FALL, T.shake)); ev(s, 'shake', {}); return; }
+      if (!runs(s, null).length && moves(s).length >= 5 && !short(s)) { at.forEach((i, n) => slide(s, i, list[n].r, list[n].c, FALL, T.shake)); ev(s, 'shake', {}); return; }
     }
   }
 
@@ -355,5 +358,5 @@ const E = (() => {
   function unpack(o) { const s = JSON.parse(JSON.stringify(o)); for (const f of INTS) s[f] = Int32Array.from(o[f].split(','), Number); s.cfg = cfgOf(s.twist); s.ev = []; return s; }
 
   return { W, H, N, MID, TPS, T, CFG, TWISTS, SWIRL, MALLOW, GOLD, EMPTY, PIN, FIZZ, IDLE, SWAP, POP, FALL, cell, row, col, isCandy, isMallow, homeRow, toward,
-    newRound, clone, step, moves, fits, runs, near, where, busy, holes, quiet, waiting, hash, pack, unpack, cfgOf, mix };
+    newRound, clone, step, moves, sideOf, fits, runs, near, where, busy, holes, quiet, waiting, hash, pack, unpack, cfgOf, mix };
 })();

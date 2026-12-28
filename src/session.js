@@ -8,22 +8,22 @@
 // late packet does no harm. Seat 0 (the host) keeps the clock and starts the rounds.
 const SES = (() => {
   const TICK = 1000 / E.TPS, LEAD = 45, CATCH = 60, NEED = 2;          // steps ahead of the other's word; steps to catch up on
-  const BEAT = 180, IDLE_BEAT = 900, GONE = 3500;                      // ms between packets while playing / not; silent for this long: away
+  const BEAT = 180, IDLE_BEAT = 1400, LONE_BEAT = 3000, GONE = 3500;   // ms between packets while playing / between rounds / with nobody there; silent for this long: away
   const uid = () => Math.random().toString(36).slice(2, 8);
 
   // mode: 'net' (seat 0 or 1), 'solo' (you are 0, the computer 1), 'duo' (both on this device)
-  function make({ mode, seat = 0, names = ['', ''], send = null, level = 1, twists = true, best = 2, seed = null, help = [0, 0] }) {
+  function make({ mode, seat = 0, names = ['', ''], send = null, level = 1, twists = true, best = 2, seed = null, help = [0, 0], dev = '' }) {
     const net = mode === 'net', host = !net || seat === 0; let page = uid(); const dead = new Set();   // dead: pages of the other device that were replaced (a reload)
-    let M = { k: 0, n: 0, wins: [0, 0], seed: 0, tw: 'plain', arm: [0, 0], goal: null, help, sa: 0, sv: 0, best };
+    let M = { k: 0, n: 0, wins: [0, 0], seed: 0, tw: 'plain', arm: [0, 0], goal: null, help, tws: twists, sa: 0, sv: 0, best };
     let R = null, off = 0, samples = [], ready = [0, 0], paused = [false, false], blk = 0, wasPaused = false, needSv = 0, need = net && !host;
-    let peer = { seen: 0, page: '', T: 0, at: 0, hold: 0, sv: -1, need: false, gone: false, k: -1, v: 0 }, lastSent = -1e9, urgent = false, fullFor = null, rtt = null, finger = [0, 0], react = [[0, 0], [0, 0]];
+    let taken = false, peer = { dev: '', seen: 0, page: '', T: 0, at: 0, hold: 0, sv: -1, need: false, gone: false, k: -1, v: 0 }, lastSent = -1e9, urgent = false, fullFor = null, rtt = null, finger = [0, 0], react = [[0, 0], [0, 0]];
     let desyncs = 0, winds = 0, rebases = 0, resumed = 0, version = 1, tooNew = false, draws = [];
     const other = 1 - seat, events = [];
     const heard = new Map();
 
     // ----- rounds -----
     function begin(k) {
-      const state = E.newRound({ seed: M.seed, twist: M.tw, arm: M.arm, goal: M.goal });
+      const state = E.newRound({ seed: M.seed, twist: M.tw, arm: M.arm, goal: M.goal, halves: mode === 'duo' });
       R = { k, u: M.u, live: state, base: net ? E.clone(state) : null, log: [], n: [0, 0], acked: 0, h: 0, hashes: new Map(), dirty: 0, bot: 24, final: null, last: null };
       heard.clear(); blk = 0; wasPaused = false; needSv = 0; finger = [0, 0]; paused = [false, false];
     }
@@ -32,7 +32,7 @@ const SES = (() => {
     const wins = () => { const w = M.wins.slice(), o = over(); if (o && o.p < 2) w[o.p]++; return w; };
     const champion = () => { const w = wins(); return w[0] >= M.best ? 0 : w[1] >= M.best ? 1 : -1; };
     function twistFor(n) {                                               // the first round is always the plain one, then no twist twice in a sitting until all were seen
-      if (!twists || n <= 1) return 'plain';
+      if (!M.tws || n <= 1) return 'plain';
       if (!draws.length) { draws = Object.keys(E.TWISTS).filter(t => t !== 'plain'); for (let i = draws.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [draws[i], draws[j]] = [draws[j], draws[i]]; } if (draws[0] === M.tw) draws.push(draws.shift()); }
       return draws.shift();
     }
@@ -40,7 +40,7 @@ const SES = (() => {
       const o = over(), w = wins(), fresh = !M.k || champion() >= 0, arm = [0, 0];
       const n = fresh ? 1 : M.n + 1, tw = twistFor(n);
       if (!fresh && o && o.p < 2) arm[1 - o.p] = E.cfgOf(tw).arm >> 1;   // whoever lost the last round starts with half an arm
-      M = { k: M.k + 1, u: uid(), n, wins: fresh ? [0, 0] : w, seed: seed === null ? Math.floor(Math.random() * 2 ** 31) : seed + M.k, tw, arm, goal: M.help.map(h => Math.max(2, E.cfgOf(tw).goal - h)), help: M.help, sa: now + 3600, sv: M.sv + 1, best: M.best };
+      M = { k: M.k + 1, u: uid(), tws: M.tws, n, wins: fresh ? [0, 0] : w, seed: seed === null ? Math.floor(Math.random() * 2 ** 31) : seed + M.k, tw, arm, goal: M.help.map(h => Math.max(2, E.cfgOf(tw).goal - h)), help: M.help, sa: now + 3600, sv: M.sv + 1, best: M.best };
       begin(M.k); urgent = true;
     }
 
@@ -108,11 +108,12 @@ const SES = (() => {
 
     // ----- packets -----
     function talk(now) {
-      const busy = R && !R.final && R.live.phase !== 'over', beat = busy ? BEAT : IDLE_BEAT, dt = now - lastSent;
+      const busy = R && !R.final && R.live.phase !== 'over', beat = !peer.seen || peer.gone ? LONE_BEAT : busy ? BEAT : IDLE_BEAT, dt = now - lastSent;
       if (peer.gone !== (now - peer.seen > GONE)) { peer.gone = !peer.gone; if (!peer.gone) peer.back = now; }
+      if (taken) return;                                                 // somebody else has this seat
       if (!(dt >= beat || (urgent && dt >= 30))) return;
       lastSent = now; urgent = false;
-      const o = { v: version, s: seat, pg: page, T: Math.round(now), e: peer.seen ? [peer.T, Math.round(now - peer.at)] : 0, k: R ? R.k : 0, u: R ? R.u : 0, sv: M.sv, rd: ready[seat], nm: names[seat], f: finger[seat], r: react[seat] };
+      const o = { v: version, s: seat, pg: page, T: Math.round(now), e: peer.seen ? [peer.T, Math.round(now - peer.at)] : 0, k: R ? R.k : 0, u: R ? R.u : 0, sv: M.sv, rd: ready[seat], nm: names[seat], f: finger[seat], r: react[seat], d: dev, w: peer.dev };
       if (host) o.m = M;
       if (need) o.need = 1;
       if (paused[seat]) o.pz = 1;
@@ -136,12 +137,16 @@ const SES = (() => {
     }
     function recv(o, now) {
       if (!o || o.s !== other) return;
+      if (o.bye) { if (o.pg === peer.page) peer.bye = true; return; }      // they left on purpose
       if (o.v !== version) { tooNew = true; peer.v = o.v; return; }
+      if (peer.dev && o.d !== peer.dev && now - peer.seen < 20000) return;   // a third device: this game has its two players
+      if (o.w && o.w !== dev) { if (!peer.dev || !R) taken = true; return; }   // it is already playing with somebody else
+      taken = false; peer.dev = o.d || '';
       if (dead.has(o.pg)) return;                                         // sent before the other device was reloaded
       if (o.pg === peer.page && o.T < peer.T) { inputs(o); return; }      // an older packet overtaken on the way: only its swipes can be news
       if (o.pg !== peer.page && peer.page && o.T <= peer.T && now - peer.seen < GONE) return;   // likewise, overtaken by the new page's first words
       if (o.pg !== peer.page) { samples = []; if (peer.page) dead.add(peer.page); peer.page = o.pg; }
-      const away = now - peer.seen; if (away > GONE) peer.back = now;
+      peer.bye = false; const away = now - peer.seen; if (away > GONE) peer.back = now;
       peer.seen = now; peer.T = o.T; peer.at = now; peer.hold = o.hold || 0; peer.sv = o.sv; peer.k = o.k; if (o.nm) names[other] = o.nm;
       if (o.e) {
         const r = Math.max(0, now - o.e[0] - o.e[1]); rtt = rtt === null ? r : rtt * .8 + r * .2;
@@ -184,7 +189,7 @@ const SES = (() => {
       get live() { return R && R.live; }, get base() { return R && R.base; }, get match() { return M; }, get names() { return names; }, get round() { return R; },
       wins, champion, over, playing,
       setup(o) { if (host) { M = Object.assign({}, M, o); urgent = true; } },                       // the host's choices before a match: {help, best}
-      set twists(v) { twists = v; }, set level(v) { level = v; },
+      set level(v) { level = v; },
       // the lesson's boards: a round of its own, with no clock running out and nobody at the other end
       lab(state, now) { M = Object.assign({}, M, { k: M.k + 1, n: 1, sa: now, sv: M.sv + 1 }); begin2(state); },
       // how far into the current step we are (0..1), for drawing between steps; and ms until play starts or goes on (0: playing)
@@ -192,15 +197,16 @@ const SES = (() => {
       countdown(now) { return R && R.live.phase !== 'over' ? Math.max(0, M.sa + (R.live.t + 1) * TICK - (now + off)) : 0; },
       status(now) {
         if (!net) return paused[0] ? 'paused' : 'ok';
-        if (tooNew) return 'version';
+        if (tooNew) return 'version'; if (taken) return 'taken';
         if (!peer.seen) return 'alone';
-        if (paused[seat]) return 'paused'; if (paused[other]) return 'theypaused';
-        if (now - peer.seen > GONE) return 'away';
+        if (peer.bye) return 'left'; if (paused[seat]) return 'paused';
+        if (now - peer.seen > GONE) return 'away'; if (paused[other]) return 'theypaused';
         if (R && R.live.phase !== 'over' && ((blk && now - blk > 500) || (needSv > M.sv))) return 'wait';
         if (need) return 'wait';
         return 'ok';
       },
       get paused() { return paused; }, get rtt() { return rtt; }, get stats() { return { desyncs, winds, rebases, off, need, needSv, blk, h: R && R.h }; },
+      bye() { if (net && !taken) for (let i = 0; i < 3; i++) send({ v: version, s: seat, pg: page, bye: 1 }); },
       get peerSeen() { return peer.seen; },
     };
   }

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Taffy Pull</title>
+<meta name="description" content="A live candy tug-of-war for two devices: one slab, no turns, first to bring five mallows home.">
+<meta name="theme-color" content="#fff3e4">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Taffy Pull"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700&family=Shrikhand&display=swap" rel="stylesheet">
+<style>/*@@STYLE@@*/</style>
+</head>
+<body>
+<div id="app">
+  <main id="home" class="screen">
+    <div class="top"><button class="ib" data-act="guide" aria-label="How to play"><svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.2 2.7c-.8.4-1.2 1-1.2 1.9v.4M12 17.6v.1"/></svg></button><button class="ib" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div>
+    <h1 class="logo" aria-label="Taffy Pull">Taffy<b>Pull</b></h1>
+    <canvas id="hero" aria-hidden="true"></canvas>
+    <p class="pitch">One slab of candy, two players, no turns. Pull five mallows home before they do.</p>
+    <nav id="modes"></nav>
+  </main>
+  <main id="page" class="screen page"></main>
+  <main id="table" class="screen">
+    <canvas id="bg"></canvas><canvas id="fx" aria-label="The candy slab"></canvas>
+    <div class="bar them"></div><div class="bar mine"></div>
+    <div id="faces"></div><div id="tip" role="status"></div><div id="lesson"></div><div id="over"></div>
+  </main>
+  <div id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+<script>
+'use strict';
+const VERSION = '@@VERSION@@';
+/*@@ART@@*/
+/*@@INCLUDE engine.js@@*/
+/*@@INCLUDE bot.js@@*/
+/*@@INCLUDE session.js@@*/
+/*@@INCLUDE net.js@@*/
+/*@@INCLUDE sfx.js@@*/
+/*@@INCLUDE draw.js@@*/
+/*@@INCLUDE ui.js@@*/
+</script>
+</body>
+</html>

@@ -16,7 +16,7 @@ const NET = (() => {
     const road = { kind: 'online', state: 'connecting', send, close };
     function open() {
       clearTimeout(timer); if (done || ws) return; set('connecting');
-      let s; try { s = new WebSocket(WS + '/' + topic(gid) + '/ws?since=999999999'); } catch (_) { later(); return; }
+      let s; try { s = new WebSocket(WS + '/' + topic(gid) + '/ws?since=all'); } catch (_) { later(); return; }
       ws = s; const slow = setTimeout(() => { if (ws === s && s.readyState !== 1) drop(s); }, 8000);
       s.onopen = () => { clearTimeout(slow); if (ws !== s) return; tries = 0; got = Date.now(); set('open'); };
       s.onmessage = e => { if (ws !== s) return; got = Date.now(); const d = e.data; if (typeof d === 'string' && d[0] === '~') { let o; try { o = JSON.parse(d.slice(1)); } catch (_) { return; } msg(o); } };

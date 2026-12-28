@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Taffy Pull sounds</title>
+<style>
+body{margin:0;padding:20px;background:#fbeee0;color:#4a2c1d;font:16px/1.4 system-ui,sans-serif}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px;color:#b3224f}p{margin:0;color:#80604e}
+.r{display:flex;flex-wrap:wrap;gap:8px}button{min-height:44px;padding:0 14px;border:1px solid #dcbfa6;border-radius:12px;background:#fffaf3;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation}button.on{background:#e2356f;color:#fff;border-color:#e2356f}.them button{background:#e3f5f0;border-color:#9fd6cb}
+label{display:inline-flex;align-items:center;gap:8px;min-height:44px}#st{font:13px/1.5 ui-monospace,monospace;color:#80604e;margin-top:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body>
+<h1>Taffy Pull sounds</h1><p>The first tap starts the audio. Try them on a phone's own speaker as well as headphones.</p>
+<h2>Yours</h2><div class="r" id="fx"></div>
+<h2>The other player's</h2><div class="r them" id="fy"></div>
+<div class="r" style="margin-top:8px"><label>n <input id="n" type="range" min="0" max="12" value="0"><span id="nv">left out</span></label><label>v <input id="v" type="range" min="0" max="1" step=".05" value="1"></label></div>
+<h2>Music</h2><div class="r" id="mu"></div>
+<h2>Switches</h2><div class="r" id="sw"></div>
+<h2>As they come in a game</h2><div class="r"><button id="casc">A cascade of eight</button><button id="busy">Ten busy seconds</button><button id="end">Last 5 seconds, then win</button><button id="pile">Everything at once</button></div>
+<div id="st"></div>
+<script src="../src/sfx.js"></script>
+<script>
+'use strict';
+const $ = i => document.getElementById(i), sleep = t => new Promise(r => setTimeout(r, t)), btn = (at, id, text, fn) => { const b = document.createElement('button'); b.id = id; b.textContent = text; b.onclick = () => fn(b); $(at).append(b); return b; };
+SFX.init(); document.addEventListener('pointerdown', () => SFX.init());
+const o = me => ({v: +$('v').value, n: +$('n').value || undefined, me});
+$('n').oninput = () => $('nv').textContent = +$('n').value || 'left out';
+for (const n of SFX.names){ btn('fx', 'fx-' + n, n, () => SFX.play(n, o(true))); btn('fy', 'fy-' + n, n, () => SFX.play(n, o(false))); }
+for (const m of [...SFX.modes, null]) btn('mu', 'mu-' + m, m || 'no music', b => { SFX.music(m); for (const x of $('mu').children) x.classList.toggle('on', x === b && !!m); });
+for (const [k, t, v] of [['on', 'Effects', true], ['musicOn', 'Music', true], ['hold', 'Hold', false]]){ let x = v; const b = btn('sw', 'sw-' + k, t, () => { x = !x; SFX[k](x); b.classList.toggle('on', x); }); b.classList.toggle('on', x); }
+$('casc').onclick = async () => { for (let i = 1; i < 9; i++){ SFX.play('pop', {n: i}); await sleep(330); } };
+// what a busy stretch of two people playing sounds like: [ms from the start, name, n, me]
+const BUSY = (() => { const L = []; for (const [t0, me] of [[0, true], [370, false]]) for (let k = 0; k < 7; k++){ const t = t0 + k * 1350; L.push([t, 'lift', 0, me], [t + 160, 'swap', 0, me]); if (k % 4 === 2) L.push([t + 340, 'nope', 0, me]); else { L.push([t + 330, 'pop', 1, me], [t + 400, 'pull', 1 + k % 3, me]); if (k % 2) L.push([t + 640, 'pop', 2, me], [t + 950, 'pop', 3, me]); if (k === 3) L.push([t + 340, 'made', 0, me]); if (k === 4) L.push([t + 420, ['fizz', 'roll'][+me], 0, me]); if (k === 5) L.push([t + 500, 'home', 2, me]); if (k === 6) L.push([t + 200, 'yank', 0, me]); } } return L.sort((a, b) => a[0] - b[0]); })();
+$('busy').onclick = () => { for (const [t, p, n, me] of BUSY) setTimeout(() => SFX.play(p, {n: n || undefined, me}), t); };
+$('end').onclick = async () => { for (let i = 5; i; i--){ SFX.play('tick', {n: i}); await sleep(1000); } SFX.play('time'); await sleep(1300); SFX.play('win'); };
+$('pile').onclick = () => { for (const n of SFX.names) SFX.play(n); };
+setInterval(() => { $('st').textContent = JSON.stringify(SFX.stats()); }, 250);
+
+// ---- measuring, for sfx_check.py: numbers only, so a browser can hand them back ----
+const R = 44100, dB = x => 20 * Math.log10(Math.max(x, 1e-7));
+function high(a, f){ const k = 1 / (1 + 2 * Math.PI * f / R), o = new Float32Array(a.length); let y = 0, y2 = 0, x1 = 0, m1 = 0; for (let i = 0; i < a.length; i++){ y = k * (y + a[i] - x1); x1 = a[i]; y2 = k * (y2 + y - m1); m1 = y; o[i] = y2; } return o; }   // what a phone speaker plays: little under 250 Hz
+function loudest(a, s){ const w = Math.min(a.length, Math.floor(s * R)), e = new Float64Array(a.length + 1); let b = 0; for (let i = 0; i < a.length; i++) e[i + 1] = e[i] + a[i] * a[i]; for (let i = 0; i + w <= a.length; i += 200) b = Math.max(b, e[i + w] - e[i]); return Math.sqrt(b / w); }
+const rms = (a, i = 0, j = a.length) => { let e = 0; for (let k = i; k < j; k++) e += a[k] * a[k]; return Math.sqrt(e / Math.max(1, j - i)); };
+function fft(re, im){ const n = re.length; for (let i = 1, j = 0; i < n; i++){ let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j){ [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let l = 2; l <= n; l <<= 1){ const w = -2 * Math.PI / l; for (let k = 0; k < l / 2; k++){ const c = Math.cos(w * k), s = Math.sin(w * k); for (let i = k; i < n; i += l){ const j = i + l / 2, x = re[j] * c - im[j] * s, y = re[j] * s + im[j] * c; re[j] = re[i] - x; im[j] = im[i] - y; re[i] += x; im[i] += y; } } } }
+function spectrum(a, i, n){ const re = new Float64Array(n), im = new Float64Array(n), p = new Float64Array(n / 2); for (let k = 0; k < n; k++) re[k] = (a[i + k] || 0) * (.5 - .5 * Math.cos(2 * Math.PI * k / n)); fft(re, im); for (let k = 0; k < n / 2; k++) p[k] = re[k] * re[k] + im[k] * im[k]; return p; }
+// where the weight of the sound lies (Hz, over 100), and how much of it is harsh (2.5 to 6 kHz) or lost on a phone (under 250)
+function colour(a){ const n = 2048, t = new Float64Array(n / 2); for (let i = 0; i < a.length; i += n / 2){ const p = spectrum(a, i, n); for (let k = 0; k < n / 2; k++) t[k] += p[k]; } let e = 0, m = 0, h = 0, lo = 0; for (let k = 1; k < n / 2; k++){ const f = k * R / n; e += t[k]; if (f < 250) lo += t[k]; if (f > 100) m += f * t[k]; if (f > 2500 && f < 6000) h += t[k]; } return {centre: m / e, harsh: h / e, low: lo / e}; }
+// clicks: a sudden corner in the wave with nothing sharp just before it or just after (a knock is sharp after, too)
+function spikes(a){ const d = new Float32Array(a.length); for (let i = 1; i < a.length - 1; i++) d[i] = Math.abs(a[i + 1] - 2 * a[i] + a[i - 1]); let n = 0;
+  for (let i = 50; i < a.length - 50; i++) if (d[i] > .006){ let m = 0; for (let k = 4; k < 45 && d[i] > 5 * m; k++) m = Math.max(m, d[i - k], d[i + k]); if (d[i] > 5 * m){ n++; i += 45; } } return n; }
+async function measure(what, sec, opt){ const a = await SFX.render(what, sec, opt), nan = a.some(x => x !== x), hi = high(a, 250); let last = 0, first = -1, dc = 0;
+  for (let i = 0; i < a.length; i++){ dc += a[i]; if (Math.abs(a[i]) > 1e-3){ last = i; if (first < 0) first = i; } } let top = 0; for (const x of a) top = Math.max(top, Math.abs(x)); let rise = 0; while (rise < a.length && Math.abs(a[rise]) < top * .5) rise++;
+  return {nan, spikes: spikes(a), peak: a.peak, phone: dB(loudest(hi, .125)), all: dB(rms(hi)), len: last / R, first: first / R, rise: rise / R, end: dB(rms(a, a.length - 2205)), dc: dc / a.length, ...colour(a)}; }
+// the note a pop rings at: the strongest line between 300 and 2600 Hz once the burst is over
+async function ring(n, me, seed){ const a = await SFX.render('pop', .5, {n, me, seed, raw: true}), N = 8192, p = spectrum(a, Math.round(.045 * R), N); let b = 0; for (let k = Math.round(300 * N / R); k < 2600 * N / R; k++) if (p[k] > p[b]) b = k; return b * R / N; }
+// loudness every so often, and the sharpest jump between neighbouring samples, for the joins
+async function trace(list, sec, every, opt){ const a = await SFX.render(list, sec, opt), hi = high(a, 250), lv = [], jump = []; for (let t = 0; t + every <= sec + 1e-6; t += every){ const i = Math.round(t * R), j = Math.round((t + every) * R); lv.push(dB(rms(hi, i, j))); let m = 0; for (let k = i + 1; k < j; k++) m = Math.max(m, Math.abs(a[k] - a[k - 1])); jump.push(m); } return {lv, jump, peak: a.peak, spikes: spikes(a), nan: a.some(x => x !== x)}; }
+</script></body></html>
