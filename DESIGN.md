@@ -1,0 +1,63 @@
+# Taffy Pull: design brief
+
+A live candy tug-of-war for two devices. One board, both players at once, no turns. You sit at opposite ends. Make a match
+and those columns are pulled toward **you**; the other player's matches pull toward them. Marshmallows ("mallows") sit in
+the middle. Bring five home into your cocoa before they do.
+
+**Everything here is ours**: name, characters, candy shapes, words, sounds. Don't copy or imitate any published match game's
+candies, names, sounds, wording or look, and don't look them up.
+
+## The rules (src/engine.js)
+- 7 columns, 9 rows, 6 candies. Row 8 is player A's end (raspberry), row 0 is B's (mint). Everybody sees their own end at the bottom.
+- The deal is the same from both ends (turned half way round), and so are the candies waiting beyond each end. Nobody is dealt better candies.
+- **Match** three or more: they pop, and the column slides toward whoever made the match. New candies come in from the other player's end.
+  So only candies popped *between you and a mallow* bring it closer.
+- **Home**: a mallow that reaches your end drops into your cocoa. A new one appears in the middle row.
+- **Closer is harder**: the nearer a mallow is to you, the fewer candies are left on your side of it, and the more on theirs.
+- **Specials** stay on the board and either player can set them off: four in a line make a *rolling pin* (pops its row), an L or T makes a
+  *fizz* (pops around it), five in a line make a *swirl* (swap it with a candy to pop all of that color).
+- **Yank**: every candy you pop fills your arm. When it's full, swipe a mallow itself toward you: two rows, at once.
+- **Sticky fingers**: a swap that matches nothing sticks your hands for a moment. Being beaten to a match doesn't.
+- First to five, or most after two minutes. A golden mallow worth two comes in for the last 20 seconds. Level: next one home wins. Best of three.
+
+## Live play
+The board is a fixed-step simulation, 30 steps a second, whole numbers only, a pure function of the seed and the swipes. Each swipe carries
+the step it was made in. Both devices apply their own at once and wind back when an earlier one arrives from the other side, so the first
+swipe counts, whoever has the slower line. Swaps take 5 steps to land, which hides up to about 165 ms of delay.
+Roads (src/net.js): online through the game relay's live frames, nearby through the Pocket Table app, or one device with a player at each end.
+
+## Look
+A seaside candy kitchen in daylight: pale marble slab, copper pans of cocoa at both ends, cream and peach air, cocoa-brown words.
+Raspberry `#e2356f` is A, mint `#12a594` is B; their taffy ropes are striped with cream. Type: "Shrikhand" for titles and scores,
+"Gabarito" for everything else. Candies are glossy, thick and different in shape as well as color. Mallows have faces.
+Phones upright first: 393x852, 393x660 (Safari with its bars), 360x560; then tablets and sideways.
+Words: short, plain, say what to do. "Device", not "phone". Hints may point at a match, never make it.
+
+## Files and who owns them
+| File | What |
+|---|---|
+| `src/engine.js`, `src/bot.js`, `src/net.js`, `src/session.js`, `src/draw.js`, `src/ui.js`, `src/style.css`, `src/taffy.src.html`, `build.py`, `tools/art*` | main session |
+| `src/sfx.js`, `tests/sfx.html`, `tests/sfx_check.py` | sound effects and music |
+| `../games-ios` (Nearby.swift live frames, mock_nearby.py, games.py, Catalog.swift, sync_games.py) | app helper |
+
+All files are folded into one page by build.py: plain scripts sharing one scope, no imports, no network, and never the text `</script`.
+Global names already taken: E, BOT, NET, SES, DRAW, UI, ART, SFX, $. Wrap each file as `const NAME = (() => {...})();`.
+
+### SFX (src/sfx.js; WebAudio, made in code)
+`init()` on the first touch, `play(name, {n, v, me})`, `music('home'|'play'|'rush'|'extra'|null)`, `on(bool)`, `musicOn(bool)`, `hold(bool)` (page hidden).
+`me` is true for your own action, false for the other player's (quieter, a little lower or duller, so you can tell them apart).
+| name | when |
+|---|---|
+| tap, join, react | buttons, the other player arrived, a reaction |
+| lift, swap | a finger picks a candy up; two candies change places |
+| nope, robbed | a swap that matched nothing (sticky); somebody got there first |
+| pop `n` = 1,2,3.. | a match pops; n counts up in a cascade and the pitch climbs a scale |
+| made | a special appears |
+| roll, fizz, swirl | rolling pin, fizz, swirl go off |
+| pull | a mallow is dragged a row or more by a match (taffy stretching); `me` = toward you |
+| full, yank | the arm is full; a mallow is yanked |
+| home, gold | a mallow plops into cocoa (`me` = yours); the golden one does |
+| golden | the golden mallow arrives |
+| count, go, tick, time | 3-2-1; start; each of the last 10 seconds; time's up |
+| shuffle | no matches left, the slab is shaken |
+| win, lose, level | end of a round or match |
