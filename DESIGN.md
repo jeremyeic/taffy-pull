@@ -99,4 +99,8 @@ Global names already taken: E, BOT, NET, SES, DRAW, UI, ART, SFX, ONGOING, $. Wr
   would be ignored (`o.pg === peer.page`), so none is sent.
 - **The app's sound settings** (section 5): `apply()` switches SFX on only when the game's switch and `window.__appAudio` both allow it, and runs again on
   `appaudio`. Settings says "Off in Pocket Table’s settings" under a switch the app has turned off. tests/e2e.py `app` and `audio`.
+- **One name for every game** (section 6): `appName()` in ui.js makes a non-empty `window.__appPlayer.name` this device's `P.name`, kept as the name box
+  keeps it (`tidyName`: trimmed, 14 letters), and puts it in the box unless it is being typed in; again on `appplayer`. Games already going keep their
+  names. `keepName()` tells the app `{op:'name'}` when a tap keeps a new, non-empty name (not while the nearby list refreshes); a saved name is told once
+  at start while the app's is "". Only with `__appPlayer`, so the websites and older apps hear nothing. tests/e2e.py `name`.
 

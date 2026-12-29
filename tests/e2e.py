@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Taffy Pull end to end: real pages in Chrome, tests/mock_relay.py standing in for the relay and the app's mock_nearby.py for nearby play.
 e2e.py [test names]   Rounds are played by the computer player on each page, in real time, with real messages in between."""
-import os, sys, threading, time
+import json, os, sys, threading, time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
@@ -29,11 +29,12 @@ UNDER = """(()=>{const b=window.__sbox,x0=innerWidth-b.r,out=[],under=r=>r.width
 APP = """(() => { window.__sent = []; const keep = (n, o) => ({postMessage: m => { try { window.__sent.push([n, JSON.parse(JSON.stringify(m))]); } catch (_) {} if (o) o.postMessage(m); }});
   const w = window.webkit && window.webkit.messageHandlers; if (w) for (const n of ['app', 'nearby']) w[n] = keep(n, w[n]); else window.webkit = {messageHandlers: {app: keep('app'), nearby: keep('nearby')}}; })();"""
 class Dev:
-    def __init__(s, b, name, prefs=None, near=None, size=(393, 852), touch=True, corner=None, app=False, audio=None):
+    def __init__(s, b, name, prefs=None, near=None, size=(393, 852), touch=True, corner=None, app=False, audio=None, player=None):
         s.name = name; s.ctx = b.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, service_workers='block', permissions=['clipboard-read', 'clipboard-write']); p = prefs or '{"learned":true,"name":"%s","tws":false}' % name
         s.ctx.add_init_script(f"self.__RELAY='http://127.0.0.1:{rel.server_address[1]}'; if(!localStorage.getItem('taffy.prefs')) localStorage.setItem('taffy.prefs','{p}');" + PLAY)
         if corner: s.ctx.add_init_script(CORNER % (corner * 2))
         if audio is not None: s.ctx.add_init_script('window.__appAudio=' + audio)
+        if player is not None: s.ctx.add_init_script('window.__appPlayer=' + player)       # section 6: the app's one name, before the page's scripts
         s.near, s.app = near, app; s.open()
     def open(s, q=''):
         s.p = s.ctx.new_page(); s.p.on('pageerror', lambda e: ERRS.append(f'{s.name}: {e}')); s.p.on('console', lambda m: m.type == 'error' and 'WebSocket' not in m.text and '404' not in m.text and 'net::' not in m.text and ERRS.append(f'{s.name}: {m.text}'))
@@ -215,6 +216,40 @@ def t_audio(b):
     check('audio: the game’s own switches off, the app’s on: silent', fx(d) == 0 and tune(d) is None, [fx(d), tune(d)])
     say(d, '{fx:true,music:true}'); check('audio: and an appaudio event doesn’t switch them on', fx(d) == 0 and tune(d) is None); d.ctx.close()
     d = Dev(b, 'Web'); up(d); run(d); check('website: effects and music as before', fx(d) > 0 and tune(d) == 'home'); d.tap('[data-act=settings]'); check('website: no word of Pocket Table', 'Pocket Table' not in d.p.locator('#sheet').inner_text())
+def t_name(b):
+    """Pocket Table's one name for every game (games-ios/docs/LAYOUT.md section 6): __appPlayer before load, appplayer after, {op:'name'} posts"""
+    told = lambda d, p=None: [m[1]['name'] for m in d.sent('name', p)]
+    saved = lambda d: json.loads(d.store()['taffy.prefs'])['name']
+    say = lambda d, n: d.p.evaluate(f"(window.__appPlayer={{name:{json.dumps(n)}}},dispatchEvent(new Event('appplayer')),0)")
+    box = lambda d: d.p.evaluate("(document.querySelector('#nm')||{}).value")
+    d = Dev(b, 'Ann', app=True, player='{name:"  Jeremy Eichhorn the Great "}'); time.sleep(.3)
+    check('app name: this device’s name here, kept as the name box keeps it (trimmed, 14 letters)', d.ev('UI.P.name') == 'Jeremy Eichhor' and saved(d) == 'Jeremy Eichhor', (d.ev('UI.P.name'), saved(d)))
+    check('app name: nothing told back', told(d) == [], d.sent())
+    d.tap('[data-act=online]'); check('app name: the name box shows it', box(d) == 'Jeremy Eichhor', box(d))
+    say(d, ' Zed '); check('appplayer: the box and the saved name follow', box(d) == 'Zed' and d.ev('UI.P.name') == 'Zed' and saved(d) == 'Zed' and told(d) == [], (box(d), saved(d), told(d)))
+    d.tap('[data-act=host]'); d.wait("N&&N.status"); time.sleep(.3)
+    check('a game hosted now uses it', d.ev('N.names[0]') == 'Zed' and told(d) == [], (d.ev('N.names'), told(d)))
+    say(d, 'Yan'); time.sleep(.2); check('appplayer: a game already going keeps its names', d.ev('N.names[0]') == 'Zed' and d.ev('UI.P.name') == 'Yan', d.ev('[N.names,UI.P.name]'))
+    d.ctx.close()
+    d = Dev(b, 'Ann', app=True, player='{name:""}'); time.sleep(.3)
+    check('no app name yet: the saved name is told once', told(d) == ['Ann'] and d.ev('UI.P.name') == 'Ann', d.sent())
+    d.open(); time.sleep(.3); check('and again by the next page while the app still has none', told(d) == ['Ann'], d.sent())
+    d.tap('[data-act=online]'); d.p.fill('#nm', '  Bea  '); d.tap('[data-act=back]'); time.sleep(.2)
+    check('the player types a name and goes on: it is kept as before and told once', saved(d) == 'Bea' and told(d) == ['Ann', 'Bea'], (saved(d), told(d)))
+    d.tap('[data-act=online]'); d.tap('[data-act=back]'); time.sleep(.2); check('the same name again: not told again', told(d) == ['Ann', 'Bea'], told(d))
+    d.tap('[data-act=online]'); d.p.fill('#nm', ''); d.tap('[data-act=back]'); time.sleep(.2); check('an empty box: not told', told(d) == ['Ann', 'Bea'] and saved(d) == '', (told(d), saved(d)))
+    d.ctx.close()
+    d = Dev(b, '', app=True, prefs='{"learned":true,"name":"","tws":false}', player='{name:""}'); time.sleep(.3)
+    check('no name anywhere: nothing told', told(d) == [], d.sent()); d.ctx.close()
+    d = Dev(b, 'Ann', app=True, player='{name:"Zed"}'); s0 = d.store()
+    for q in ('?applist=1', '?appdelete=zzzzz'):
+        p = d.bare(q); check(f'{q}: no name told, nothing written', told(d, p) == [] and d.store() == s0, (d.sent(None, p), d.store())); p.close()
+    d.ctx.close()
+    d = Dev(b, 'Ann', app=True); time.sleep(.3)
+    check('an app without the one name: as before, nothing told', d.ev('UI.P.name') == 'Ann' and told(d) == [], d.sent())
+    d.tap('[data-act=online]'); d.p.fill('#nm', 'Bea'); d.tap('[data-act=back]'); time.sleep(.2); check('and typing a name tells nothing', told(d) == [] and saved(d) == 'Bea', d.sent())
+    d.ctx.close()
+    d = Dev(b, 'Ann'); check('website: the name as before', d.ev('UI.P.name') == 'Ann'); d.ctx.close()
 def t_fits(b):
     for w, h, *k in ((393, 852), (393, 660), (360, 560), (320, 568), (852, 393), (667, 331), (820, 1180), (1180, 820), (1440, 900), (466, 678, 84, 164), (951, 669, 84, 112)):
         d = Dev(b, 'Ann', size=(w, h), corner=tuple(k) or None); bad = []

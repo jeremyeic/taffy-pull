@@ -117,7 +117,7 @@ label.f{display:block;font-weight:700;font-size:15px;margin-bottom:6px}
 </div>
 <script>
 'use strict';
-const VERSION = '20261229-0928-392d1bac';
+const VERSION = '20261229-1104-9d170940';
 // Pocket Table lists every game in progress on its home page (games-ios/docs/LAYOUT.md). Taffy Pull keeps one: the two-device game its
 // home screen offers as "Back to your game" for three hours, unless that match is over. With ?applist=1 the page only tells the app
 // about it and stops here, before anything is drawn, written, played or connected. ?appdelete=<code> (the app's Delete, when the page
@@ -1621,9 +1621,21 @@ const UI = (() => {
     duo: () => `<div class="head">${BACK}<h2>Same device</h2></div><div class="pa"><div class="card" style="text-align:center"><img src="${pic.duo}" alt="Two hands, one at each end of the slab" style="width:min(200px,50vw);display:block;margin:0 auto 8px"><p>Lay it flat between you and sit at opposite ends. <b>Each of you swipes in your own half.</b> Pull the mallows to your pan.</p></div></div><div class="pb"><div class="card"><div class="set"><span>Match</span>${seg('best', P.best, [[1, '1'], [2, 'Best of 3'], [3, 'of 5']])}</div>${sw('tws', 'Twists', 'A new rule each round from the second')}</div><div class="push"><button class="b" style="width:100%" data-act="startduo">Start</button></div></div>`,
     solo: () => `<div class="head">${BACK}<h2>Practice</h2></div><div class="pa"><p>Same slab, same speed, and the computer swipes at the other end.</p><div class="lv">${BOT.LEVELS.map((l, i) => `<button data-act="level" data-v="${i}" aria-pressed="${P.level === i}"><img src="${pic['f' + ['sleepy', 'calm', 'grin', 'cross'][i]]}" alt=""><span><b>${l.name}</b><small>${l.line}</small></span><em>${P.won[i] ? `Won ${P.won[i]}` : ''}</em></button>`).join('')}</div></div><div class="pb"><div class="card"><div class="set"><span>Match</span>${seg('best', P.best, [[1, '1'], [2, 'Best of 3'], [3, 'of 5']])}</div>${sw('tws', 'Twists', 'A new rule each round from the second')}</div><div class="push stack"><button class="b" data-act="startsolo">Play ${BOT.LEVELS[P.level].name}</button></div></div>`,
   };
-  let drawn = ''; function go(k, o = {}) { page = Object.assign({ k }, o); drawn = ''; draw(); show('page'); $('#page').scrollTop = 0; NET.browse(k === 'near' ? l => { if (page && page.k === 'near') { page.rooms = l; keepName(); draw(); } } : null); }
+  let drawn = ''; function go(k, o = {}) { page = Object.assign({ k }, o); drawn = ''; draw(); show('page'); $('#page').scrollTop = 0; NET.browse(k === 'near' ? l => { if (page && page.k === 'near') { page.rooms = l; keepName(false); draw(); } } : null); }
   function draw() { if (!page) return; const h = pages[page.k](); if (h === drawn) return; drawn = h; const a = document.activeElement, id = a && a.id; if (id && /^(nm|cd)$/.test(id)) { drawn = ''; return; } $('#page').innerHTML = `<div class="in">${h}</div>`; }
-  const keepName = () => { const n = $('#nm'); if (n) { P.name = n.value.trim().slice(0, 14); save(); } };
+  const tidyName = t => String(t || '').trim().slice(0, 14);      // as the name box keeps it (maxlength 14)
+  const keepName = (tell = true) => { const n = $('#nm'); if (n) { P.name = tidyName(n.value); save(); if (tell) tellName(); } };
+  // Pocket Table's one name for every game (games-ios/docs/LAYOUT.md section 6): window.__appPlayer.name, when it has one, is this device's
+  // own name here too, kept as the name box keeps it, and the box shows it; 'appplayer' says it changed. Names in a game already going stay.
+  // A name typed in the box goes to the app when it is kept by a tap (not while the nearby list refreshes under it); a saved name goes once at
+  // start while the app has none. The websites have no __appPlayer: nothing changes there.
+  let told = '';
+  const toApp = m => { try { const a = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app; if (a) a.postMessage(m); } catch (_) {} };
+  function tellName() { if (P.name && P.name !== told && window.__appPlayer) { told = P.name; toApp({ op: 'name', name: P.name }); } }
+  function appName() { const n = tidyName((window.__appPlayer || {}).name); if (!n) return false; told = n; const b = $('#nm'); if (b && document.activeElement === b) return true;      // being typed in: that wins
+    if (n !== P.name) { P.name = n; save(); } if (b) b.value = n; return true; }
+  if (!appName()) tellName();
+  addEventListener('appplayer', appName);
 
   // ----- two devices -----
   function connect(road, gid, seat, o = {}) {
