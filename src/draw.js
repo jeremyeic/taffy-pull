@@ -25,13 +25,20 @@ const DRAW = (() => {
 
   // ----- where things are -----
   // box: the part of the stage the board and pans may use, in px
+  // Where the board goes in a box, without drawing: cell size and corner. box.cx / box.cy, if given, put its middle there.
+  // Cells up to 124 px (the candies are painted at 256), so big screens get a bigger board.
+  function place(box, side) {
+    const long = 9 + FAR * 2 + .24, wide = 7.24, C = Math.floor(Math.min((side ? box.w : box.h) / long, (side ? box.h : box.w) / wide, 124) * 2) / 2;
+    const bw = (side ? 9 : 7) * C, bh = (side ? 7 : 9) * C, cx = box.cx != null ? box.cx : box.x + box.w / 2, cy = box.cy != null ? box.cy : box.y + box.h / 2;
+    return { C, side, ox: Math.round(cx - bw / 2), oy: Math.round(cy - bh / 2), bw, bh };
+  }
+  // The slab and both pans, [left, top, right, bottom] in px: what must stay out of the clock corner
+  const outer = g => { const e = (FAR + .02) * g.C, m = .12 * g.C; return g.side ? [g.ox - e, g.oy - m, g.ox + g.bw + e, g.oy + g.bh + m] : [g.ox - m, g.oy - e, g.ox + g.bw + m, g.oy + g.bh + e]; };
   function layout(w, h, box, side) {
     dpr = Math.min(3, window.devicePixelRatio || 1);
     for (const c of [bg, fx]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.width = w + 'px'; c.style.height = h + 'px'; }
-    const long = 9 + FAR * 2 + .24, wide = 7.24, C = Math.floor(Math.min((side ? box.w : box.h) / long, (side ? box.h : box.w) / wide, 104) * 2) / 2;
-    const bw = (side ? 9 : 7) * C, bh = (side ? 7 : 9) * C;
     for (const k in spr) if (!k.startsWith('rope')) delete spr[k];
-    G = { w, h, C, side, ox: Math.round(box.x + (box.w - bw) / 2), oy: Math.round(box.y + (box.h - bh) / 2), bw, bh }; paint(); return G;
+    G = Object.assign({ w, h }, place(box, side)); paint(); return G;
   }
   const xy = (u, v) => G.side ? [G.ox + (9 - u) * G.C, G.oy + v * G.C] : [G.ox + v * G.C, G.oy + u * G.C];
   const uv = (x, y) => G.side ? [9 - (x - G.ox) / G.C, (y - G.oy) / G.C] : [(y - G.oy) / G.C, (x - G.ox) / G.C];
@@ -296,6 +303,6 @@ for (let m = -14; m <= 14; m++) { const o = m / 14, hi = .66 * Math.exp(-(((o + 
   }
   const still = (name, size, draw) => { const c = canvas(size * 2, size * 2), g = c.getContext('2d'); g.scale(2, 2); g.imageSmoothingQuality = 'high'; const put = (n, z = size, dx = 0, dy = 0) => img[n] && g.drawImage(img[n], (size - z) / 2 + dx, (size - z) / 2 + dy, z, z); draw ? draw(g, put, size) : put(name); return c.toDataURL(); };
 
-  return { load, mount, layout, frame, event, bar, reset, pick, face, splat, hero, still, uv, xy, strand, COL, DEEP, PALE, FAR, PV, PH,
+  return { load, mount, layout, place, outer, frame, event, bar, reset, pick, face, splat, hero, still, uv, xy, strand, COL, DEEP, PALE, FAR, PV, PH,
     get G() { return G; }, set calm(v) { calm = v; }, get calm() { return calm; }, set meters(v) { meters = v; }, flight(goal, flip) { for (const f of flights) if (!f.goal) { f.goal = goal[f.p]; f.flip = flip && f.p !== view; } }, half: (x, y) => uv(x, y)[0] > 4.5, cellAt, get busy() { return flights.length > 0; } };
 })();

@@ -15,10 +15,21 @@ FAILS, ERRS = [], []
 def check(n, ok, d=''):
     print(('ok   ' if ok else 'FAIL ') + n + ('' if ok else f'  {str(d)[:700]}'), flush=True); ok or FAILS.append(n); return ok
 PLAY = """window.__bot=(lv)=>{clearInterval(window.__bi);let next=0;window.__bi=setInterval(()=>{const {UI,BOT}=__TP,S=UI.S;if(!S||!S.live||!S.playing()||Date.now()<next)return;const q=BOT.choose(S.live,S.seat,lv,Math.random);if(q)S.act(S.seat,q);next=Date.now()+BOT.wait(lv,Math.random)*33;},30)};"""
+# Pocket Table on an iPhone Duo: the clock corner (games-ios/docs/LAYOUT.md) as the app sets it, and the Duo's 34 px home bar
+CORNER = "(()=>{window.__sbox={l:0,r:%d,h:%d};const f=()=>{const s=document.documentElement.style;s.setProperty('--sbox-l','0px');s.setProperty('--sbox-r','%dpx');s.setProperty('--sbox-h','%dpx');s.setProperty('--sb','34px')};if(document.documentElement)f();else new MutationObserver((_,o)=>{if(document.documentElement){o.disconnect();f();}}).observe(document,{childList:true});})();"
+# what lies under the corner: things to touch, words, and the slab with its pans (drawn on the canvas, so the page can't see them)
+UNDER = """(()=>{const b=window.__sbox,x0=innerWidth-b.r,out=[],under=r=>r.width>0&&r.height>0&&r.right>x0&&r.top<b.h;
+  const shown=e=>{for(;e&&e.nodeType===1;e=e.parentElement){const c=getComputedStyle(e);if(c.display==='none'||c.visibility==='hidden'||+c.opacity===0)return false}return true};
+  for(const e of document.querySelectorAll('button,input,[data-act],.arm,.clock'))if(shown(e)&&under(e.getBoundingClientRect()))out.push(e.getAttribute('aria-label')||e.textContent.slice(0,18)||e.className);
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.textContent.trim()?1:2});
+  for(let n;(n=w.nextNode());){const e=n.parentElement;if(!e||!shown(e))continue;const g=document.createRange();g.selectNodeContents(n);if([...g.getClientRects()].some(under))out.push(n.textContent.trim().slice(0,18))}
+  const G=DRAW.G;if(UI.where==='table'&&G){const o=DRAW.outer(G);if(o[1]<b.h&&o[2]>x0)out.push('the slab')}return out})()"""
 class Dev:
-    def __init__(s, b, name, prefs=None, near=None, size=(393, 852), touch=True):
+    def __init__(s, b, name, prefs=None, near=None, size=(393, 852), touch=True, corner=None):
         s.name = name; s.ctx = b.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, service_workers='block', permissions=['clipboard-read', 'clipboard-write']); p = prefs or '{"learned":true,"name":"%s","tws":false}' % name
-        s.ctx.add_init_script(f"self.__RELAY='http://127.0.0.1:{rel.server_address[1]}'; if(!localStorage.getItem('taffy.prefs')) localStorage.setItem('taffy.prefs','{p}');" + PLAY); s.near = near; s.open()
+        s.ctx.add_init_script(f"self.__RELAY='http://127.0.0.1:{rel.server_address[1]}'; if(!localStorage.getItem('taffy.prefs')) localStorage.setItem('taffy.prefs','{p}');" + PLAY)
+        if corner: s.ctx.add_init_script(CORNER % (corner * 2))
+        s.near = near; s.open()
     def open(s, q=''):
         s.p = s.ctx.new_page(); s.p.on('pageerror', lambda e: ERRS.append(f'{s.name}: {e}')); s.p.on('console', lambda m: m.type == 'error' and 'WebSocket' not in m.text and '404' not in m.text and 'net::' not in m.text and ERRS.append(f'{s.name}: {m.text}'))
         if s.near: s.near.attach(s.p, s.name, 'taffy')
@@ -127,13 +138,18 @@ def t_solo(b):
     d = Dev(b, 'Ann'); d.tap('[data-act=solo]'); d.tap('[data-act=level]'); d.tap('[data-act=seg][data-v="1"]'); d.tap('[data-act=startsolo]'); d.wait('S&&S.playing()', 8); check('the arm meter fills', True); d.ev('S.live.goal=[2,2],0'); bots(d, lv=3); check('a match against Sprout ends', d.wait('S.over()', 130)); check('with a result', d.wait("document.querySelector('.pop h2')", 4)); print('    ', d.p.locator('.pop h2').inner_text()); d.tap('[data-act=next]'); check('and another starts', d.wait('S.playing()&&S.match.n===1&&!S.over()', 9))
     d.p.reload(); d.p.wait_for_function('window.__TP'); check('nothing left over after a reload', d.wait("UI.where==='home'"))
 def t_fits(b):
-    for w, h in ((393, 852), (393, 660), (360, 560), (320, 568), (852, 393), (667, 331), (820, 1180), (1180, 820), (1440, 900)):
-        d = Dev(b, 'Ann', size=(w, h)); bad = []
+    for w, h, *k in ((393, 852), (393, 660), (360, 560), (320, 568), (852, 393), (667, 331), (820, 1180), (1180, 820), (1440, 900), (466, 678, 84, 164), (951, 669, 84, 112)):
+        d = Dev(b, 'Ann', size=(w, h), corner=tuple(k) or None); bad = []
         for go in ("UI.home()", "UI.acts.online()", "UI.acts.host()", "UI.acts.duo()", "UI.acts.solo()", "UI.acts.startsolo()", "UI.acts.startduo()", "UI.acts.learn()"):
             d.ev(f'({go},0)'); time.sleep(.15); r = d.ev("""[...document.querySelectorAll('.screen.on button,.screen.on h1,.screen.on h2,.screen.on input,.screen.on .arm')].filter(e=>e.offsetParent&&!e.closest('#faces')&&!e.closest('.teach .them')).map(e=>{const r=e.getBoundingClientRect();return [e.textContent.slice(0,18)||e.className,r.left,r.right,r.top,r.bottom,r.height,e.scrollWidth-e.clientWidth]}).filter(([t,l,r,a,b,h,o])=>l<-1||r>innerWidth+1||(b>innerHeight+1&&!document.querySelector('#page.on'))||a<-1||o>2)"""); r and bad.append((go, r[:3]))
             if 'start' in go or 'learn' in go: g = d.ev("(()=>{const G=DRAW.G,f=DRAW.FAR*G.C;return G.side?[G.C,G.ox-f>=0&&G.ox+G.bw+f<=innerWidth&&G.oy>=0&&G.oy+G.bh<=innerHeight]:[G.C,G.oy-f>=0&&G.oy+G.bh+f<=innerHeight&&G.ox>=0]})()"); (not g[1] or g[0] < 30) and bad.append((go, g))
+            if k: u = d.ev(UNDER); u and bad.append((go, 'under the clock corner', u))
             if 'start' in go: d.ev("(UI.acts.leave(),0)")
-        check(f'{w}x{h}: everything fits', not bad, bad); d.ctx.close()
+        if k:                                                   # sheets, and what lies over the slab
+            for go in ("UI.home(),UI.acts.guide()", "UI.acts.settings()", "UI.acts.startsolo(),UI.acts.pause()", "UI.acts.guide()", "UI.acts.leave(),UI.acts.online(),UI.acts.host(),UI.acts.back()"):
+                d.ev(f'({go},0)'); time.sleep(.35); u = d.ev(UNDER); u and bad.append((go, 'under the clock corner', u))
+            d.ev("(UI.acts.leave(),0)")
+        check(f'{w}x{h}{" with the clock corner" if k else ""}: everything fits', not bad, bad); d.ctx.close()
 if __name__ == '__main__':
     T = {k[2:]: v for k, v in globals().items() if k.startswith('t_')}
     with sync_playwright() as p:

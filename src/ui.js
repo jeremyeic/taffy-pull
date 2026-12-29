@@ -1,7 +1,7 @@
 // Taffy Pull: the page. Home, lobby, the table with its bars, what lies over the slab, swipes, the lesson, settings.
 const $ = q => document.querySelector(q);
 const UI = (() => {
-  const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('taffy.' + k)); return v === null ? d : v; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem('taffy.' + k, JSON.stringify(v)); } catch (_) {} } };
+  const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('taffy.' + k)); return v === null ? d : v; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem('taffy.' + k, JSON.stringify(v)); } catch (_) {} if (k === 'game') soonTell(); } };
   const uid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => (x % 36).toString(36)).join('');
   const P = Object.assign({ name: '', sound: true, music: true, hints: true, calm: matchMedia('(prefers-reduced-motion:reduce)').matches, best: 2, tws: true, level: 1, learned: false, dev: '', won: {} }, store.get('prefs', {})); if (!P.dev) P.dev = uid(8); const save = () => store.set('prefs', P); save();
   const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), TAB = uid(8);
@@ -21,7 +21,7 @@ const UI = (() => {
   // ----- home -----
   function home() {
     S = null; closeOver(); $('#lesson').classList.remove('on'); lesson = null; page = null; SFX.music('home');
-    const g = store.get('game', null), back = g && Date.now() - g.at < 3 * 3600e3;
+    const g = store.get('game', null), back = g && Date.now() - g.at < 3 * 3600e3; tellNow();
     $('#modes').innerHTML = (back ? `<button class="b wide row" data-act="resume">${icon('mallow')}<span>Back to your game<small>with ${esc(g.other || 'the other player')}, code ${esc(g.gid)}</small></span></button>` : !P.learned ? `<button class="b wide row" data-act="learn">${icon('mallow')}<span>Learn to pull<small>One minute, hands on</small></span></button>` : '')
       + (NET.canNear ? `<button class="b wide${back || !P.learned ? ' plain' : ''} row" data-act="near">${icon('c0')}<span>Nearby<small>Two devices in the same room, no internet</small></span></button>` : '')
       + `<button class="b${NET.canNear ? ' mint' : back || !P.learned ? ' mint wide' : ' wide'} row" data-act="online">${icon('c3')}<span>Online<small>${NET.canNear ? 'With a code' : 'Two devices, joined by a code'}</small></span></button>`
@@ -32,23 +32,23 @@ const UI = (() => {
 
   // ----- pages: start online, nearby, lobby, one device, practice -----
   const pages = {
-    online: () => `<div class="head">${BACK}<h2>Online</h2></div><div class="card stack"><div><label class="f" for="nm">Your name</label><input class="in-t" id="nm" maxlength="14" autocomplete="off" autocapitalize="words" value="${esc(P.name)}" placeholder="So they know it’s you"></div><button class="b" data-act="host">Start a game</button></div>
-      <div class="card stack"><div><label class="f" for="cd">Got a code?</label><input class="in-t big" id="cd" maxlength="5" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="code" value="${esc(page.code || '')}"></div><button class="b mint" data-act="join">Join</button></div><p class="note">Each on your own device, anywhere with internet.</p>`,
-    near: () => `<div class="head">${BACK}<h2>Nearby</h2></div><div class="card stack"><div><label class="f" for="nm">Your name</label><input class="in-t" id="nm" maxlength="14" autocomplete="off" autocapitalize="words" value="${esc(P.name)}" placeholder="So they know it’s you"></div><button class="b" data-act="hostnear">Start a game</button></div>
-      <div class="card stack"><b>Games in this room</b>${page.rooms && page.rooms.length ? page.rooms.map(r => `<button class="b mint" data-act="joinnear" data-gid="${esc(r.gid)}">Join ${esc(r.label || 'a game')}</button>`).join('') : '<p class="note">None yet. Ask the other player to tap Start a game.</p>'}</div><p class="note">Keep Wi‑Fi switched on, on both devices. You don’t need to be on a network.</p>`,
+    online: () => `<div class="head">${BACK}<h2>Online</h2></div><div class="pa"><div class="card stack"><div><label class="f" for="nm">Your name</label><input class="in-t" id="nm" maxlength="14" autocomplete="off" autocapitalize="words" value="${esc(P.name)}" placeholder="So they know it’s you"></div><button class="b" data-act="host">Start a game</button></div></div>
+      <div class="pb"><div class="card stack"><div><label class="f" for="cd">Got a code?</label><input class="in-t big" id="cd" maxlength="5" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="code" value="${esc(page.code || '')}"></div><button class="b mint" data-act="join">Join</button></div><p class="note">Each on your own device, anywhere with internet.</p></div>`,
+    near: () => `<div class="head">${BACK}<h2>Nearby</h2></div><div class="pa"><div class="card stack"><div><label class="f" for="nm">Your name</label><input class="in-t" id="nm" maxlength="14" autocomplete="off" autocapitalize="words" value="${esc(P.name)}" placeholder="So they know it’s you"></div><button class="b" data-act="hostnear">Start a game</button></div></div>
+      <div class="pb"><div class="card stack"><b>Games in this room</b>${page.rooms && page.rooms.length ? page.rooms.map(r => `<button class="b mint" data-act="joinnear" data-gid="${esc(r.gid)}">Join ${esc(r.label || 'a game')}</button>`).join('') : '<p class="note">None yet. Ask the other player to tap Start a game.</p>'}</div><p class="note">Keep Wi‑Fi switched on, on both devices. You don’t need to be on a network.</p></div>`,
     lobby: () => {
       const s = net, st = s.status(Date.now()), hereNow = st !== 'alone' && st !== 'away' && st !== 'left', o = 1 - s.seat, mine = s.isReady(s.seat), theirs = s.isReady(o) && hereNow, near = game.road === 'nearby', M = s.match;
       const card = (p, on, ready, name) => `<div class="pl ${p ? 'bb' : 'a'}${ready ? ' ok' : ''}${on ? '' : ' none'}"><img src="${pic[p ? 'fgrin' : 'fcalm']}" alt=""><b>${name}</b><span>${ready ? 'Ready' : on ? (p === s.seat ? 'Your end: ' + (p ? 'mint' : 'raspberry') : 'Not ready yet') : st === 'away' ? 'Lost touch…' : st === 'left' ? 'Left the game' : 'Not here yet'}</span></div>`;
       const helps = [[0, 0], [0, 1], [0, 2], [1, 0], [2, 0]], h = helps.findIndex(x => x[0] === M.help[0] && x[1] === M.help[1]), helpText = () => M.help[0] === M.help[1] ? 'None, you’re even' : `${esc(s.names[M.help[0] > M.help[1] ? 0 : 1] || 'The other player')} needs ${Math.abs(M.help[0] - M.help[1])} fewer`, bestText = ['', 'One round', 'Best of three', 'Best of five'][M.best];
-      return `<div class="head">${BACK}<h2>${s.seat ? 'You’re in' : near ? 'Ready when they are' : 'Your code'}</h2></div>`
+      return `<div class="head">${BACK}<h2>${s.seat ? 'You’re in' : near ? 'Ready when they are' : 'Your code'}</h2></div><div class="pa">`
         + (near ? (hereNow ? '' : `<div class="card"><p class="note">${s.seat ? 'Finding their device…' : `On the other device: Taffy Pull, then Nearby, then <b>Join ${esc(P.name || 'your game')}</b>.`}</p></div>`) : `<div class="card"><div class="code" aria-label="Code ${game.gid}">${[...game.gid].map(c => `<i>${c}</i>`).join('')}</div>${s.seat ? `<p class="note">${page.road === 'open' ? 'Connected.' : 'Connecting…'}</p>` : `<div class="two"><button class="b small" data-act="share">Send the link</button><button class="b small plain" data-act="copy">Copy it</button></div>`}</div>`)
         + (page.road !== 'open' && !near && !s.seat ? '<p class="note">Connecting…</p>' : '') + (page.road === 'denied' ? '<p class="note err">This app isn’t allowed to find nearby devices. In Settings, open Pocket Table and switch on Local Network.</p>' : '') + (st === 'version' ? '<p class="note err">One of you has an older Taffy Pull. Close it and open it again on both devices.</p>' : '') + (st === 'taken' ? '<p class="note err">That game already has two players. Start a new one.</p>' : '')
-        + `<div class="two">${card(0, s.seat === 0 || hereNow, s.seat === 0 ? mine : theirs, s.seat === 0 ? esc(P.name || 'You') : them())}${card(1, s.seat === 1 || hereNow, s.seat === 1 ? mine : theirs, s.seat === 1 ? esc(P.name || 'You') : hereNow ? them() : 'Player two')}</div>`
+        + `<div class="two">${card(0, s.seat === 0 || hereNow, s.seat === 0 ? mine : theirs, s.seat === 0 ? esc(P.name || 'You') : them())}${card(1, s.seat === 1 || hereNow, s.seat === 1 ? mine : theirs, s.seat === 1 ? esc(P.name || 'You') : hereNow ? them() : 'Player two')}</div></div><div class="pb">`
         + (s.seat ? `<p class="note">${bestText}. ${M.tws === false ? 'The classic every round' : 'A twist from round two'}. ${M.help[0] !== M.help[1] ? helpText() + '.' : ''}</p>` : `<div class="card"><div class="set"><span>Match</span>${seg('best', M.best, [[1, '1'], [2, 'Best of 3'], [3, 'of 5']])}</div><div class="set"><span>Twists<small>A new rule each round from the second</small></span><button class="sw" role="switch" aria-checked="${M.tws !== false}" aria-label="Twists" data-act="tws"></button></div><div class="set"><span>Head start<small>${helpText()}</small></span><button class="b small plain" data-act="help" data-n="${(h + 1) % 5}">Change</button></div></div>`)
-        + `<div class="push stack">${P.learned ? '' : '<button class="b plain small" data-act="learn">New here? Try it while you wait</button>'}<button class="b${s.seat ? ' mint' : ''}" data-act="ready" ${hereNow && st !== 'version' ? '' : 'disabled'}>${mine ? (theirs ? 'Here we go' : `Waiting for ${them()}…`) : hereNow ? 'I’m ready' : 'Waiting for the other player…'}</button></div>`;
+        + `<div class="push stack">${P.learned ? '' : '<button class="b plain small" data-act="learn">New here? Try it while you wait</button>'}<button class="b${s.seat ? ' mint' : ''}" data-act="ready" ${hereNow && st !== 'version' ? '' : 'disabled'}>${mine ? (theirs ? 'Here we go' : `Waiting for ${them()}…`) : hereNow ? 'I’m ready' : 'Waiting for the other player…'}</button></div></div>`;
     },
-    duo: () => `<div class="head">${BACK}<h2>Same device</h2></div><div class="card" style="text-align:center"><img src="${pic.duo}" alt="Two hands, one at each end of the slab" style="width:min(200px,50vw);display:block;margin:0 auto 8px"><p>Lay it flat between you and sit at opposite ends. <b>Each of you swipes in your own half.</b> Pull the mallows to your pan.</p></div><div class="card"><div class="set"><span>Match</span>${seg('best', P.best, [[1, '1'], [2, 'Best of 3'], [3, 'of 5']])}</div>${sw('tws', 'Twists', 'A new rule each round from the second')}</div><div class="push"><button class="b" style="width:100%" data-act="startduo">Start</button></div>`,
-    solo: () => `<div class="head">${BACK}<h2>Practice</h2></div><p>Same slab, same speed, and the computer swipes at the other end.</p><div class="lv">${BOT.LEVELS.map((l, i) => `<button data-act="level" data-v="${i}" aria-pressed="${P.level === i}"><img src="${pic['f' + ['sleepy', 'calm', 'grin', 'cross'][i]]}" alt=""><span><b>${l.name}</b><small>${l.line}</small></span><em>${P.won[i] ? `Won ${P.won[i]}` : ''}</em></button>`).join('')}</div><div class="card"><div class="set"><span>Match</span>${seg('best', P.best, [[1, '1'], [2, 'Best of 3'], [3, 'of 5']])}</div>${sw('tws', 'Twists', 'A new rule each round from the second')}</div><div class="push stack"><button class="b" data-act="startsolo">Play ${BOT.LEVELS[P.level].name}</button></div>`,
+    duo: () => `<div class="head">${BACK}<h2>Same device</h2></div><div class="pa"><div class="card" style="text-align:center"><img src="${pic.duo}" alt="Two hands, one at each end of the slab" style="width:min(200px,50vw);display:block;margin:0 auto 8px"><p>Lay it flat between you and sit at opposite ends. <b>Each of you swipes in your own half.</b> Pull the mallows to your pan.</p></div></div><div class="pb"><div class="card"><div class="set"><span>Match</span>${seg('best', P.best, [[1, '1'], [2, 'Best of 3'], [3, 'of 5']])}</div>${sw('tws', 'Twists', 'A new rule each round from the second')}</div><div class="push"><button class="b" style="width:100%" data-act="startduo">Start</button></div></div>`,
+    solo: () => `<div class="head">${BACK}<h2>Practice</h2></div><div class="pa"><p>Same slab, same speed, and the computer swipes at the other end.</p><div class="lv">${BOT.LEVELS.map((l, i) => `<button data-act="level" data-v="${i}" aria-pressed="${P.level === i}"><img src="${pic['f' + ['sleepy', 'calm', 'grin', 'cross'][i]]}" alt=""><span><b>${l.name}</b><small>${l.line}</small></span><em>${P.won[i] ? `Won ${P.won[i]}` : ''}</em></button>`).join('')}</div></div><div class="pb"><div class="card"><div class="set"><span>Match</span>${seg('best', P.best, [[1, '1'], [2, 'Best of 3'], [3, 'of 5']])}</div>${sw('tws', 'Twists', 'A new rule each round from the second')}</div><div class="push stack"><button class="b" data-act="startsolo">Play ${BOT.LEVELS[P.level].name}</button></div></div>`,
   };
   let drawn = ''; function go(k, o = {}) { page = Object.assign({ k }, o); drawn = ''; draw(); show('page'); $('#page').scrollTop = 0; NET.browse(k === 'near' ? l => { if (page && page.k === 'near') { page.rooms = l; keepName(); draw(); } } : null); }
   function draw() { if (!page) return; const h = pages[page.k](); if (h === drawn) return; drawn = h; const a = document.activeElement, id = a && a.id; if (id && /^(nm|cd)$/.test(id)) { drawn = ''; return; } $('#page').innerHTML = `<div class="in">${h}</div>`; }
@@ -63,7 +63,9 @@ const UI = (() => {
     me = seat; go('lobby', { road: line.state }); quietSince = Date.now();
   }
   let quietSince = 0, wasHere = false;
-  const keep = () => { if (game) { game.at = Date.now(); store.set('game', game); } };
+  const keep = () => { if (game) { game.at = Date.now(); if (net) { const M = net.match, w = net.wins(), q = net.seat; game.over = net.champion() >= 0 && !!net.over(); game.sum = !M.k ? 'Not started yet' : `Round ${M.n}` + (M.best > 1 ? ` · ${w[q]} to ${w[1 - q]}` : ''); } store.set('game', game); } };
+  // Pocket Table's list of games in progress (ONGOING, in taffy.src.html): told once at start and whenever the kept game changes
+  let tellT = 0; function soonTell() { clearTimeout(tellT); tellT = setTimeout(tellNow, 250); } function tellNow() { clearTimeout(tellT); ONGOING.tell(ONGOING.list(store.get('game', null), P.name)); }
   function seen() { const n = net.names[1 - net.seat]; if (n && game && game.other !== n) { game.other = n; keep(); } }
   function drop() { if (net) { net.line.close(); net = null; } wasHere = false; }
   function leave() { if (net) net.bye(); drop(); game = null; store.set('game', null); try { sessionStorage.removeItem('taffy.live'); } catch (_) {} home(); }
@@ -75,10 +77,24 @@ const UI = (() => {
   function fit() {
     const w = $('#app').clientWidth, h = $('#app').clientHeight, cs = getComputedStyle(document.documentElement), px = k => { probe.style.height = `var(${k})`; return probe.offsetHeight; }, st = px('--st'), sb = px('--sb'), sl = px('--sl'), sr = px('--sr'), side = w > h * 1.12;
     $('#table').classList.toggle('side', side); $('#table').classList.toggle('teach', !!lesson); $('#table').classList.toggle('duo', S && S.mode === 'duo'); const them = $('.bar.them'), mine = $('.bar.mine'), les = lesson ? Math.max(84, side ? 0 : $('#lesson').offsetHeight + 4) : 52;     // the lesson's card is as tall as its words
-    const G = DRAW.layout(w, h, side ? { x: sl + 12, y: st + (lesson ? 88 : 56), w: w - sl - sr - 24, h: h - st - sb - (lesson ? 94 : 62) } : { x: sl + 12, y: st + les + 4, w: w - sl - sr - 24, h: h - st - sb - les - 60 }, side);
+    let box = side ? { x: sl + 12, y: st + (lesson ? 88 : 56), w: w - sl - sr - 24, h: h - st - sb - (lesson ? 94 : 62) } : { x: sl + 12, y: st + les + 4, w: w - sl - sr - 24, h: h - st - sb - les - 60 };
+    // Pocket Table on an iPhone Duo: the clock and wifi sit in a corner (window.__sbox, games-ios/docs/LAYOUT.md). If the slab or a pan
+    // would reach into it, the board goes beside it or below it, whichever leaves the bigger candies.
+    const K = corner(), into = b => { const o = DRAW.outer(DRAW.place(b, side)); return o[1] < K.h && (K.r > 0 && o[2] > w - K.r - 6 || K.l > 0 && o[0] < K.l + 6); };
+    if (K.h > 0 && (K.r > 0 || K.l > 0) && into(box)) {
+      const x0 = K.l > 0 ? Math.max(box.x, K.l + 6) : box.x, x1 = K.r > 0 ? Math.min(box.x + box.w, w - K.r - 6) : box.x + box.w, by = { x: x0, y: box.y, w: x1 - x0, h: box.h }, o = DRAW.outer(DRAW.place(by, side)), half = (o[2] - o[0]) / 2;
+      by.cx = Math.max(x0 + half, Math.min(x1 - half, box.x + box.w / 2));                          // as near the middle as the corner lets it
+      const y0 = Math.max(box.y, K.h + 6), below = { x: box.x, y: y0, w: box.w, h: box.y + box.h - y0 };
+      box = DRAW.place(by, side).C > DRAW.place(below, side).C ? by : below;                             // a tie: below, so it stays in the middle
+    }
+    const G = DRAW.layout(w, h, box, side);
     if (!side) { const top = G.oy - DRAW.FAR * G.C, bot = G.oy + G.bh + DRAW.FAR * G.C; them.style.top = Math.max(st + 3, (st + top - 46) / 2 + (st + top - 46 > 24 ? (top - 46 - st) / 2 - 8 : 0)) + 'px'; mine.style.top = Math.min(h - sb - 46, bot + Math.min(10, (h - sb - bot - 46) / 2)) + 'px'; mine.style.bottom = 'auto'; } else { them.style.top = mine.style.top = ''; }
+    // a bar along the top stops short of the corner: upright theirs is at the top, sideways theirs is the right half and yours the left
+    const clear = (b, end, k, own) => { b.style[end] = k > 0 && b.getBoundingClientRect().top < K.h ? Math.max(own + 12, k + 6) + 'px' : ''; };
+    clear(them, 'right', K.r, sr); clear(side ? mine : them, 'left', K.l, sl); if (side) { them.style.left = ''; mine.style.right = ''; } else mine.style.left = mine.style.right = '';
     const a = $('#app').getBoundingClientRect(); DRAW.meters = [0, 1].map(p => { const e = $(`.bar.p${p} .arm`); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height }; });
   }
+  const corner = () => { const k = window.__sbox || {}; return { l: +k.l || 0, r: +k.r || 0, h: +k.h || 0 }; };
   const probe = document.createElement('div'); probe.style.cssText = 'position:absolute;visibility:hidden;width:0'; document.body.appendChild(probe);
   const PAUSE = '<button class="ib" data-act="pause" aria-label="Pause" style="width:44px;height:44px"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>';
   function bars() {
@@ -143,7 +159,7 @@ const UI = (() => {
     if (where === 'home') { heroStep(now); return; }
     if (where !== 'table' || !S) return;
     const list = S.frame(now), s = S.live; if (!s) return; const M = S.match;
-    if (fronts !== M.k) { fronts = M.k; DRAW.reset(); sel = [0, 0]; lastAct = [now, now]; hint = null; reacts = S.reacts().map(r => r[0]); if (!lesson) lastCount = 0; bars(); fit(); }
+    if (fronts !== M.k) { fronts = M.k; if (S === net) keep(); DRAW.reset(); sel = [0, 0]; lastAct = [now, now]; hint = null; reacts = S.reacts().map(r => r[0]); if (!lesson) lastCount = 0; bars(); fit(); }
     const g = [s.goal[0], s.goal[1]]; for (const e of list) { DRAW.event(e, now, S.mode === 'duo' ? null : me, s); sound(e); if (e.e === 'home') DRAW.flight(g, S.mode === 'duo'); if (lesson) lessonEvent(e, s); }
     const on = S.playing(), want = S.over() ? '' : s.phase === 'extra' || s.phase === 'closing' ? 'extra' : s.phase === 'play' && s.t >= s.len - s.cfg.rush * E.TPS ? 'rush' : 'play'; if (want && want !== tune) { SFX.music(want); } tune = want;
     // a hint after a while without a swipe: it points, you swipe
@@ -155,7 +171,7 @@ const UI = (() => {
     hud(s, now); curtain(s, now); lamp();
     if (S.mode === 'net') S.reacts().forEach((r, p) => { if (r[0] !== reacts[p]) { reacts[p] = r[0]; bubble(p, r[1]); } });
   }
-  function bubble(p, i) { document.querySelectorAll('.bub.p' + p).forEach(b => b.remove()); const G = DRAW.G, b = document.createElement('div'); b.className = 'bub p' + p; b.innerHTML = `<img src="${pic['f' + FACES[i]] || ''}" alt="">`; const up = p !== me; b.style.cssText = G.side ? (up ? 'right:70px;top:64px' : 'left:20px;top:64px') : up ? `left:26px;top:${G.oy - G.C * 1.1}px` : `left:26px;top:${G.oy + G.bh - 40}px`; $('#table').appendChild(b); SFX.play('react', { n: i, me: !up }); setTimeout(() => b.remove(), 2200); }
+  function bubble(p, i) { document.querySelectorAll('.bub.p' + p).forEach(b => b.remove()); const G = DRAW.G, b = document.createElement('div'); b.className = 'bub p' + p; b.innerHTML = `<img src="${pic['f' + FACES[i]] || ''}" alt="">`; const up = p !== me; b.style.cssText = G.side ? (up ? `right:${Math.max(70, corner().r + 6)}px;top:64px` : 'left:20px;top:64px') : up ? `left:26px;top:${G.oy - G.C * 1.1}px` : `left:26px;top:${G.oy + G.bh - 40}px`; $('#table').appendChild(b); SFX.play('react', { n: i, me: !up }); setTimeout(() => b.remove(), 2200); }
 
   // ----- swipes -----
   const hold = new Map(), fx = $('#fx');
@@ -269,7 +285,7 @@ const UI = (() => {
   document.addEventListener('visibilitychange', () => { const h = document.hidden; SFX.hold(h); if (S && where === 'table' && !lesson) { if (h) { if (!S.over() && !S.paused[S.net ? S.seat : 0]) { S.pause(true); S.auto = true; S.frame(Date.now()); } } else if (S.auto) { S.auto = false; if (S.net) S.pause(false); } } lamp(); if (!h) quietSince = Date.now(); });
   addEventListener('pagehide', () => { NET.awake(false); if (net && game) keep(); });
   let turnT = 0; const turned = () => { const again = () => { if (where === 'table') fit(); settle(); }; again(); for (const t of [120, 450, 1100]) setTimeout(again, t); clearTimeout(turnT); };
-  addEventListener('resize', turned); addEventListener('orientationchange', turned);
+  addEventListener('resize', turned); addEventListener('orientationchange', turned); addEventListener('sbox', turned);
   // An iPhone can leave the page scrolled by the height of the status bar after a turn or the keyboard, and then every touch lands too low: put it back
   function settle() { const a = document.activeElement, v = window.visualViewport, de = document.documentElement; if (a && a.tagName === 'INPUT' || v && v.scale > 1.02) return; if (scrollX || scrollY || de.scrollTop || document.body.scrollTop || v && v.offsetTop > 1) { scrollTo(0, 0); de.scrollTop = document.body.scrollTop = 0; } }
   addEventListener('focusout', () => setTimeout(settle, 150)); setInterval(settle, 1500);
@@ -287,11 +303,20 @@ const UI = (() => {
   async function start() {
     DRAW.mount($('#bg'), fx); apply(); await DRAW.load(); pictures(); try { await Promise.race([Promise.all([document.fonts.load('40px Shrikhand'), document.fonts.load('600 17px Gabarito')]), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
     home(); tick();
-    const q = NET.tidy(new URLSearchParams(location.search).get('g')), g = store.get('game', null); let live = null; try { live = sessionStorage.getItem('taffy.live'); } catch (_) {}
-    if (q.length === 5) { history.replaceState(null, '', location.pathname); if (g && g.gid === q) connect(g.road, g.gid, g.seat, { other: g.other }); else if (P.name) connect('online', q, 1); else { go('online', { code: q }); tip('Say who you are, then tap Join.', 3500); } }
+    const q = NET.tidy(new URLSearchParams(location.search).get('g')), g = store.get('game', null), o = new URLSearchParams(location.search).get('open'); let live = null; try { live = sessionStorage.getItem('taffy.live'); } catch (_) {}
+    if (o) window.__openSaved(o);                                                              // the app opens the kept game from its own list
+    else if (q.length === 5) { history.replaceState(null, '', location.pathname); if (g && g.gid === q) connect(g.road, g.gid, g.seat, { other: g.other }); else if (P.name) connect('online', q, 1); else { go('online', { code: q }); tip('Say who you are, then tap Join.', 3500); } }
     else if (live && g && Date.now() - g.at < 3 * 3600e3) connect(g.road, g.gid, g.seat, { other: g.other });
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !NET.canNear) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+  // The app opens the kept game from its home page, as "Back to your game" does, from whatever is showing.
+  window.__openSaved = id => {
+    const g = store.get('game', null); if (!g || g.gid !== id || Date.now() - g.at >= 3 * 3600e3) return false;
+    close(); $('#faces').classList.remove('on'); $('#tip').classList.remove('on');
+    if (net && game && game.gid === id) { if (lesson) endLesson(); else if (S !== net || where !== 'table') { S = null; closeOver(); go('lobby', { road: net.line.state }); } return true; }
+    if (lesson || where === 'table') { endLessonQuiet(); home(); }
+    connect(g.road, g.gid, g.seat, { other: g.other }); return true;
+  };
   start();
   return { P, acts, get S() { return S; }, get net() { return net; }, get game() { return game; }, get where() { return where; }, get lesson() { return lesson; }, get page() { return page; }, sel: () => sel, step, fit, sit, home, teach, lessonStep, LESSON, deal };
 })();

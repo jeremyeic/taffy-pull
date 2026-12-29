@@ -33,6 +33,20 @@
 <script>
 'use strict';
 const VERSION = '@@VERSION@@';
+// Pocket Table lists every game in progress on its home page (games-ios/docs/LAYOUT.md). Taffy Pull keeps one: the two-device game its
+// home screen offers as "Back to your game" for three hours, unless that match is over. With ?applist=1 the page only tells the app
+// about it and stops here, before anything is drawn, written, played or connected. On the websites there is no app to tell.
+const ONGOING = {
+  list(g, name) {
+    if (!g || !g.gid || g.over || !(Date.now() - (g.at || 0) < 3 * 3600e3)) return [];
+    return [{ id: String(g.gid), title: `${name || 'You'} vs ${g.other || 'the other player'}`, detail: g.sum || 'Not started yet', mode: g.road === 'nearby' ? 'Nearby' : 'Online', at: g.at || 0 }];
+  },
+  tell(list) { try { const a = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app; if (a) a.postMessage({ op: 'ongoing', list }); } catch (_) {} },
+};
+if (/[?&]applist=1/.test(location.search)) {
+  let g = null, P = {}; try { g = JSON.parse(localStorage.getItem('taffy.game')); P = JSON.parse(localStorage.getItem('taffy.prefs')) || {}; } catch (_) {}
+  ONGOING.tell(ONGOING.list(g, P.name)); throw new Error('applist: the list is told, nothing else runs');
+}
 /*@@ART@@*/
 /*@@INCLUDE engine.js@@*/
 /*@@INCLUDE bot.js@@*/

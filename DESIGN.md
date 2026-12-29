@@ -64,7 +64,7 @@ Words: short, plain, say what to do. "Device", not "phone". Hints may point at a
 | `../games-ios` (Nearby.swift live frames, mock_nearby.py, games.py, Catalog.swift, sync_games.py) | app helper |
 
 All files are folded into one page by build.py: plain scripts sharing one scope, no imports, no network, and never the text `</script`.
-Global names already taken: E, BOT, NET, SES, DRAW, UI, ART, SFX, $. Wrap each file as `const NAME = (() => {...})();`.
+Global names already taken: E, BOT, NET, SES, DRAW, UI, ART, SFX, ONGOING, $. Wrap each file as `const NAME = (() => {...})();`.
 
 ### SFX (src/sfx.js; WebAudio, made in code)
 `init()` on the first touch, `play(name, {n, v, me})`, `music('home'|'play'|'rush'|'extra'|null)`, `on(bool)`, `musicOn(bool)`, `hold(bool)` (page hidden).
@@ -84,3 +84,13 @@ Global names already taken: E, BOT, NET, SES, DRAW, UI, ART, SFX, $. Wrap each f
 | count, go, tick, time | 3-2-1; start; each of the last 10 seconds; time's up |
 | shuffle | no matches left, the slab is shaken |
 | win, lose, level | end of a round or match |
+
+## Pocket Table's screens (2026-12-28, games-ios/docs/LAYOUT.md)
+- **The clock corner** of an iPhone Duo (`window.__sbox`, `--sbox-r/-l/-h`): `fit()` puts the slab and pans beside it or below it, whichever leaves bigger
+  candies (`DRAW.place`/`DRAW.outer` work it out without drawing), and stops the top bars short of it; the home's top buttons, the pages' column, the lesson card,
+  tips, sheets and what lies over the slab keep clear in style.css. Lays out again on `sbox`. tests/e2e.py `fits` checks both Duo sizes with the corner.
+- **Big screens**: cells up to 124 px; pages in two columns from 800 px wide (`.pa`/`.pb`, which are `display:contents` on phones); the home's title and toy beside
+  its buttons on wide landscape screens.
+- **Games in progress** (`ONGOING` at the top of taffy.src.html): the one kept two-device game, while home offers "Back to your game" and its match isn't over.
+  `?applist=1` tells the app and stops before anything else runs; `__openSaved(code)` and `?open=<code>` open it as that button does.
+
