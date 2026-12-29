@@ -93,4 +93,10 @@ Global names already taken: E, BOT, NET, SES, DRAW, UI, ART, SFX, ONGOING, $. Wr
   its buttons on wide landscape screens.
 - **Games in progress** (`ONGOING` at the top of taffy.src.html): the one kept two-device game, while home offers "Back to your game" and its match isn't over.
   `?applist=1` tells the app and stops before anything else runs; `__openSaved(code)` and `?open=<code>` open it as that button does.
+- **Deleting it** (2026-12-29, LAYOUT.md section 4): every list says `canDelete: true`. `__deleteSaved(code)` is Leave: connected, `leave()` itself (the
+  other device hears it left, the road closes, home); not connected, `forget()` only (`ONGOING.forget`: `taffy.game` and `taffy.live`), and the screen stays.
+  `?appdelete=<code>` forgets it before anything else runs, tells the list once and stops; the websites ignore it. A bye from a page that isn't connected
+  would be ignored (`o.pg === peer.page`), so none is sent.
+- **The app's sound settings** (section 5): `apply()` switches SFX on only when the game's switch and `window.__appAudio` both allow it, and runs again on
+  `appaudio`. Settings says "Off in Pocket Table’s settings" under a switch the app has turned off. tests/e2e.py `app` and `audio`.
 

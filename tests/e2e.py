@@ -24,16 +24,29 @@ UNDER = """(()=>{const b=window.__sbox,x0=innerWidth-b.r,out=[],under=r=>r.width
   const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.textContent.trim()?1:2});
   for(let n;(n=w.nextNode());){const e=n.parentElement;if(!e||!shown(e))continue;const g=document.createRange();g.selectNodeContents(n);if([...g.getClientRects()].some(under))out.push(n.textContent.trim().slice(0,18))}
   const G=DRAW.G;if(UI.where==='table'&&G){const o=DRAW.outer(G);if(o[1]<b.h&&o[2]>x0)out.push('the slab')}return out})()"""
+# Pocket Table's bridges (games-ios/docs/LAYOUT.md sections 3-5): what the page sends them is kept in window.__sent, also when
+# mock_nearby's own bridges are there; audio: window.__appAudio as the app sets it before the page's scripts
+APP = """(() => { window.__sent = []; const keep = (n, o) => ({postMessage: m => { try { window.__sent.push([n, JSON.parse(JSON.stringify(m))]); } catch (_) {} if (o) o.postMessage(m); }});
+  const w = window.webkit && window.webkit.messageHandlers; if (w) for (const n of ['app', 'nearby']) w[n] = keep(n, w[n]); else window.webkit = {messageHandlers: {app: keep('app'), nearby: keep('nearby')}}; })();"""
 class Dev:
-    def __init__(s, b, name, prefs=None, near=None, size=(393, 852), touch=True, corner=None):
+    def __init__(s, b, name, prefs=None, near=None, size=(393, 852), touch=True, corner=None, app=False, audio=None):
         s.name = name; s.ctx = b.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, service_workers='block', permissions=['clipboard-read', 'clipboard-write']); p = prefs or '{"learned":true,"name":"%s","tws":false}' % name
         s.ctx.add_init_script(f"self.__RELAY='http://127.0.0.1:{rel.server_address[1]}'; if(!localStorage.getItem('taffy.prefs')) localStorage.setItem('taffy.prefs','{p}');" + PLAY)
         if corner: s.ctx.add_init_script(CORNER % (corner * 2))
-        s.near = near; s.open()
+        if audio is not None: s.ctx.add_init_script('window.__appAudio=' + audio)
+        s.near, s.app = near, app; s.open()
     def open(s, q=''):
         s.p = s.ctx.new_page(); s.p.on('pageerror', lambda e: ERRS.append(f'{s.name}: {e}')); s.p.on('console', lambda m: m.type == 'error' and 'WebSocket' not in m.text and '404' not in m.text and 'net::' not in m.text and ERRS.append(f'{s.name}: {m.text}'))
         if s.near: s.near.attach(s.p, s.name, 'taffy')
+        if s.app: s.p.add_init_script(APP)
         s.p.goto(URL + q); s.p.wait_for_function("window.__TP&&document.querySelector('#modes button')"); return s
+    def sent(s, op=None, p=None): return [m for m in (p or s.p).evaluate('window.__sent||[]') if op is None or m[1].get('op') == op]
+    def bare(s, q):
+        """The app's hidden page (?applist=1, ?appdelete=<code>): it stops on purpose, so that one error is expected"""
+        p = s.ctx.new_page(); p.add_init_script(APP); p.on('pageerror', lambda e: 'the list is told' in str(e) or ERRS.append(f'{s.name} {q}: {e}')); p.goto(URL + q); p.wait_for_timeout(700); return p
+    def store(s):
+        """localStorage as it stands, read from a page of the same site that runs none of the game"""
+        p = s.ctx.new_page(); p.goto(URL.replace('index.html', 'manifest.webmanifest')); v = p.evaluate('Object.assign({}, localStorage)'); p.close(); return v
     def ev(s, x): return s.p.evaluate('()=>{const {UI,E,BOT,DRAW,NET,SES}=window.__TP;const S=UI.S,N=UI.net;return ' + x + '}')
     def wait(s, x, t=12):
         try: s.p.wait_for_function('()=>{const {UI,E,DRAW}=window.__TP;const S=UI.S,N=UI.net;return !!(' + x + ')}', timeout=t * 1000); return True
@@ -137,6 +150,71 @@ def t_same_device(b):
 def t_solo(b):
     d = Dev(b, 'Ann'); d.tap('[data-act=solo]'); d.tap('[data-act=level]'); d.tap('[data-act=seg][data-v="1"]'); d.tap('[data-act=startsolo]'); d.wait('S&&S.playing()', 8); check('the arm meter fills', True); d.ev('S.live.goal=[2,2],0'); bots(d, lv=3); check('a match against Sprout ends', d.wait('S.over()', 130)); check('with a result', d.wait("document.querySelector('.pop h2')", 4)); print('    ', d.p.locator('.pop h2').inner_text()); d.tap('[data-act=next]'); check('and another starts', d.wait('S.playing()&&S.match.n===1&&!S.over()', 9))
     d.p.reload(); d.p.wait_for_function('window.__TP'); check('nothing left over after a reload', d.wait("UI.where==='home'"))
+def t_app(b):
+    """Pocket Table: the kept game told to the app with canDelete, deleted as Leave does (games-ios/docs/LAYOUT.md section 4)"""
+    last = lambda d, p=None: (d.sent('ongoing', p) or [[0, {}]])[-1][1]
+    a, c = Dev(b, 'Ann', app=True), Dev(b, 'Ben'); a.tap('[data-act=online]'); a.tap('[data-act=host]'); code = a.ev('UI.game.gid'); c.tap('[data-act=online]'); c.p.fill('#cd', code); c.tap('[data-act=join]')
+    check('app: both in the lobby', a.wait("N.status(Date.now())==='ok'") and c.wait("N.status(Date.now())==='ok'")); time.sleep(.4); o = a.sent('ongoing')
+    check('app: every list says Delete can be offered', o and all(m[1].get('canDelete') is True for m in o), o[-3:])
+    check('app: the kept game is listed', [e['id'] for e in last(a)['list']] == [code] and last(a)['list'][0]['mode'] == 'Online', last(a))
+    check('app: an unknown game can’t be deleted', a.ev("window.__deleteSaved('zzzzz')") is False and a.ev('UI.game&&UI.game.gid') == code)
+    n = len(a.sent('ongoing')); check('app: deleting the open game says yes', a.ev(f"window.__deleteSaved('{code}')") is True)
+    check('app: and goes home, as Leave does', a.ev("UI.where==='home'&&!UI.net&&!UI.game&&localStorage.getItem('taffy.game')==='null'&&!document.querySelector('[data-act=resume]')"))
+    check('app: the other device is told they left', c.wait("N.status(Date.now())==='left'", 6), c.ev('N.status(Date.now())')); time.sleep(.6)
+    check('app: the new list is told once, empty', len(a.sent('ongoing')) == n + 1 and last(a)['list'] == [] and last(a)['canDelete'] is True, a.sent('ongoing')[n:])
+    # nearby: Leave closes the nearby road too, and the other device hears it
+    from mock_nearby import MockNearby
+    near = MockNearby(); x, y = Dev(b, 'Cy', near=near, app=True), Dev(b, 'Di', near=near); x.tap('[data-act=near]'); x.tap('[data-act=hostnear]'); y.tap('[data-act=near]'); y.tap('[data-act=joinnear]')
+    check('app: a nearby game, both in the lobby', x.wait("N.status(Date.now())==='ok'") and y.wait("N.status(Date.now())==='ok'")); gid = x.ev('UI.game.gid'); time.sleep(.4)
+    check('app: listed as Nearby', [(e['id'], e['mode']) for e in last(x)['list']] == [(gid, 'Nearby')], last(x))
+    check('app: deleting it goes home', x.ev(f"window.__deleteSaved('{gid}')") is True and x.ev("UI.where==='home'&&!UI.game"))
+    check('app: and closes the nearby road', any(m[1].get('op') == 'close' and m[1].get('gid') == gid for m in x.sent(None) if m[0] == 'nearby')); check('app: the other device hears they left', y.wait("N.status(Date.now())==='left'", 6), y.ev('N.status(Date.now())'))
+    near.close()
+    # kept but not connected: a new page (as after the app was shut) shows Back to your game
+    a.tap('[data-act=online]'); a.tap('[data-act=host]'); code = a.ev('UI.game.gid'); a.p.close(); a.open()
+    check('app: a new page keeps the game, not connected', a.ev(f"UI.where==='home'&&!UI.net&&!!document.querySelector('[data-act=resume]')&&JSON.parse(localStorage.getItem('taffy.game')).gid==='{code}'"))
+    check('app: deleting it on home', a.ev(f"window.__deleteSaved('{code}')") is True and a.ev("UI.where==='home'&&!document.querySelector('[data-act=resume]')&&localStorage.getItem('taffy.game')==='null'") and last(a)['list'] == [])
+    a.tap('[data-act=online]'); a.tap('[data-act=host]'); code = a.ev('UI.game.gid'); a.p.close(); a.open(); a.ev("(UI.acts.solo(),UI.acts.startsolo(),0)"); a.wait("S&&S.mode==='solo'")
+    check('app: deleting it while practising', a.ev(f"window.__deleteSaved('{code}')") is True and a.ev("UI.where==='table'&&S&&S.mode==='solo'&&localStorage.getItem('taffy.game')==='null'") and last(a)['list'] == [], a.ev('[UI.where,S&&S.mode]'))
+    a.ev("(UI.acts.leave(),0)")
+    # ?applist=1 and ?appdelete=<code>: the app's hidden page, when the game isn't open
+    a.tap('[data-act=online]'); a.tap('[data-act=host]'); code = a.ev('UI.game.gid'); a.p.close(); s0 = a.store(); check('app: a kept game to delete', bool(s0.get('taffy.game')) and code in s0['taffy.game'])
+    p = a.bare('?applist=1'); m = a.sent(None, p); check('?applist=1: one message, the list', len(m) == 1 and m[0][1]['op'] == 'ongoing' and m[0][1]['canDelete'] is True and [e['id'] for e in m[0][1]['list']] == [code], m); p.close()
+    check('?applist=1: writes nothing', a.store() == s0)
+    p = a.bare('?appdelete=zzzzz'); m = a.sent(None, p); check('?appdelete of another code: the list once, unchanged', len(m) == 1 and [e['id'] for e in m[0][1]['list']] == [code], m); p.close()
+    check('?appdelete of another code: writes nothing', a.store() == s0)
+    p = a.bare('?appdelete=' + code); m = a.sent(None, p); check('?appdelete: the list once, without it', len(m) == 1 and m[0][1]['op'] == 'ongoing' and m[0][1]['list'] == [] and m[0][1]['canDelete'] is True, m)
+    check('?appdelete: nothing drawn or connected', p.evaluate("!window.__TP&&!document.querySelector('#modes button')")); p.close()
+    s1 = a.store(); check('?appdelete: only the kept game is gone', s1 == dict(s0, **{'taffy.game': 'null'}), [k for k in set(s0) | set(s1) if s0.get(k) != s1.get(k)])
+    a.open(); check('?appdelete: the page then opens with nothing kept', a.ev("UI.where==='home'&&!document.querySelector('[data-act=resume]')"))
+    # the website: no app, so ?appdelete does nothing
+    w = Dev(b, 'Web'); w.tap('[data-act=online]'); w.tap('[data-act=host]'); code = w.ev('UI.game.gid'); w.p.close(); w.open('?appdelete=' + code)
+    check('website: ?appdelete is ignored', w.ev(f"JSON.parse(localStorage.getItem('taffy.game')).gid==='{code}'&&!!document.querySelector('[data-act=resume]')&&!window.__sent"))
+def t_audio(b):
+    """Pocket Table's Settings: window.__appAudio and the appaudio event on top of the game's own switches (LAYOUT.md section 5)"""
+    def up(d):
+        d.p.locator('h1.logo').click(force=True); return d.wait("__TP.SFX.stats().state!=='none'", 6)
+    run = lambda d: d.wait("__TP.SFX.stats().state==='running'", 4)
+    fx = lambda d: d.p.wait_for_timeout(60) or d.p.evaluate("(()=>{const {SFX}=__TP;SFX.play('tap');SFX.play('pop',{n:2});return SFX.stats().fx})()")     # (the same sound twice within 30 ms is one)
+    tune = lambda d: d.p.evaluate("__TP.SFX.stats().playing")
+    say = lambda d, o: d.p.evaluate(f"(window.__appAudio={o},dispatchEvent(new Event('appaudio')),0)")
+    note = lambda d: d.p.locator('#sheet').inner_text().count('Off in Pocket Table’s settings')
+    d = Dev(b, 'Ann', app=True, audio='{fx:false,music:true}'); check('audio: the sound starts', up(d) and run(d))
+    check('audio: app effects off: no effects, the music plays', fx(d) == 0 and tune(d) == 'home', [fx(d), tune(d)])
+    d.tap('[data-act=settings]'); check('audio: the Sounds switch says why, and stays on', note(d) == 1 and d.ev("UI.P.sound===true&&document.querySelector('#sheet [data-k=sound]').getAttribute('aria-checked')==='true'"))
+    say(d, '{fx:true,music:true}'); check('audio: switched on in the app, the words go', note(d) == 0); d.tap('#sheet [data-act=close]')
+    check('audio: and effects play at once', fx(d) > 0)
+    say(d, '{fx:false,music:true}'); check('audio: off again, they stop at once', d.p.evaluate('__TP.SFX.stats().fx') == 0 and fx(d) == 0 and tune(d) == 'home')
+    say(d, '{fx:true,music:false}'); check('audio: music off in the app: it stops at once, effects play', tune(d) is None and fx(d) > 0, [tune(d)])
+    say(d, '{fx:true,music:true}'); check('audio: music on again: it starts at once', tune(d) == 'home', tune(d))
+    say(d, '{fx:false,music:false}'); check('audio: both off: silent', d.wait("__TP.SFX.stats().state==='suspended'", 3) and fx(d) == 0 and tune(d) is None, d.p.evaluate('__TP.SFX.stats()'))
+    say(d, '{fx:true,music:true}'); check('audio: both on: back', run(d) and tune(d) == 'home' and fx(d) > 0, d.p.evaluate('__TP.SFX.stats()')); d.ctx.close()
+    d = Dev(b, 'Ann', app=True, audio='{fx:true,music:false}'); up(d); run(d); check('audio: app music off from the start: no music, effects play', tune(d) is None and d.p.evaluate('__TP.SFX.stats().music') == 0 and fx(d) > 0)
+    d.tap('[data-act=settings]'); check('audio: the Music switch says why, Sounds doesn’t', note(d) == 1 and 'Off in' in d.p.locator('#sheet .set:nth-child(3)').inner_text(), d.p.locator('#sheet').inner_text()); d.ctx.close()
+    d = Dev(b, 'Ann', prefs='{"learned":true,"name":"Ann","sound":false,"music":false}', app=True, audio='{fx:true,music:true}'); up(d)
+    check('audio: the game’s own switches off, the app’s on: silent', fx(d) == 0 and tune(d) is None, [fx(d), tune(d)])
+    say(d, '{fx:true,music:true}'); check('audio: and an appaudio event doesn’t switch them on', fx(d) == 0 and tune(d) is None); d.ctx.close()
+    d = Dev(b, 'Web'); up(d); run(d); check('website: effects and music as before', fx(d) > 0 and tune(d) == 'home'); d.tap('[data-act=settings]'); check('website: no word of Pocket Table', 'Pocket Table' not in d.p.locator('#sheet').inner_text())
 def t_fits(b):
     for w, h, *k in ((393, 852), (393, 660), (360, 560), (320, 568), (852, 393), (667, 331), (820, 1180), (1180, 820), (1440, 900), (466, 678, 84, 164), (951, 669, 84, 112)):
         d = Dev(b, 'Ann', size=(w, h), corner=tuple(k) or None); bad = []

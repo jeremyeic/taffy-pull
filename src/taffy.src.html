@@ -35,17 +35,25 @@
 const VERSION = '@@VERSION@@';
 // Pocket Table lists every game in progress on its home page (games-ios/docs/LAYOUT.md). Taffy Pull keeps one: the two-device game its
 // home screen offers as "Back to your game" for three hours, unless that match is over. With ?applist=1 the page only tells the app
-// about it and stops here, before anything is drawn, written, played or connected. On the websites there is no app to tell.
+// about it and stops here, before anything is drawn, written, played or connected. ?appdelete=<code> (the app's Delete, when the page
+// isn't open) first forgets that game as Leave does with nothing connected (ONGOING.forget), writes nothing else and tells the list once.
+// On the websites there is no app to tell, and ?appdelete is ignored.
 const ONGOING = {
   list(g, name) {
     if (!g || !g.gid || g.over || !(Date.now() - (g.at || 0) < 3 * 3600e3)) return [];
     return [{ id: String(g.gid), title: `${name || 'You'} vs ${g.other || 'the other player'}`, detail: g.sum || 'Not started yet', mode: g.road === 'nearby' ? 'Nearby' : 'Online', at: g.at || 0 }];
   },
-  tell(list) { try { const a = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app; if (a) a.postMessage({ op: 'ongoing', list }); } catch (_) {} },
+  tell(list) { try { const a = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app; if (a) a.postMessage({ op: 'ongoing', list, canDelete: true }); } catch (_) {} },
+  // The kept game is forgotten on this device: Leave (leave() in ui.js, after telling the other device), the app's Delete, ?appdelete
+  forget() { try { localStorage.setItem('taffy.game', 'null'); } catch (_) {} try { sessionStorage.removeItem('taffy.live'); } catch (_) {} },
 };
-if (/[?&]applist=1/.test(location.search)) {
-  let g = null, P = {}; try { g = JSON.parse(localStorage.getItem('taffy.game')); P = JSON.parse(localStorage.getItem('taffy.prefs')) || {}; } catch (_) {}
-  ONGOING.tell(ONGOING.list(g, P.name)); throw new Error('applist: the list is told, nothing else runs');
+{
+  const H = window.webkit && window.webkit.messageHandlers, del = H && H.app ? new URLSearchParams(location.search).get('appdelete') : null;
+  if (/[?&]applist=1/.test(location.search) || del !== null) {
+    let g = null, P = {}; try { g = JSON.parse(localStorage.getItem('taffy.game')); P = JSON.parse(localStorage.getItem('taffy.prefs')) || {}; } catch (_) {}
+    if (del && g && g.gid === del) { ONGOING.forget(); g = null; }
+    ONGOING.tell(ONGOING.list(g, P.name)); throw new Error((del !== null ? 'appdelete' : 'applist') + ': the list is told, nothing else runs');
+  }
 }
 /*@@ART@@*/
 /*@@INCLUDE engine.js@@*/

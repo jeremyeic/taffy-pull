@@ -68,7 +68,9 @@ const UI = (() => {
   let tellT = 0; function soonTell() { clearTimeout(tellT); tellT = setTimeout(tellNow, 250); } function tellNow() { clearTimeout(tellT); ONGOING.tell(ONGOING.list(store.get('game', null), P.name)); }
   function seen() { const n = net.names[1 - net.seat]; if (n && game && game.other !== n) { game.other = n; keep(); } }
   function drop() { if (net) { net.line.close(); net = null; } wasHere = false; }
-  function leave() { if (net) net.bye(); drop(); game = null; store.set('game', null); try { sessionStorage.removeItem('taffy.live'); } catch (_) {} home(); }
+  function leave() { forget(); home(); }
+  // Leave's end of the kept game, also Pocket Table's Delete: the other device is told if it's connected, the road closes, it's forgotten here
+  function forget() { if (net) net.bye(); drop(); game = null; ONGOING.forget(); soonTell(); }
   addEventListener('storage', e => { if (e.key === 'taffy.tab' && net && e.newValue && e.newValue !== TAB + game.gid + game.seat && e.newValue.endsWith(game.gid + game.seat)) { drop(); game = null; home(); tip('This game is open in another tab now.', 4000); } });
   const link = () => location.hostname === '127.0.0.1' && NET.canNear ? 'https://jeremyeic.github.io/taffy-pull/?g=' + game.gid : location.origin + location.pathname + '?g=' + game.gid;
 
@@ -247,7 +249,8 @@ const UI = (() => {
     <h3>The last twenty seconds</h3>${g('gold', 'Golden mallow', 'It comes in near the end and counts as two. If you’re level on time, the next mallow home wins.')}
     <h3>Twists</h3><p>From the second round, each round can bring one. Whoever lost the last round starts with half an arm.</p>${Object.entries(E.TWISTS).filter(([k]) => k !== 'plain').map(([, t]) => `<p style="margin-top:7px"><b>${t.name}.</b> ${t.line}</p>`).join('')}
     ${lesson || (S && where === 'table') ? '' : '<button class="b" style="width:100%;margin-top:20px" data-act="learn">Try it, hands on</button>'}`); };
-  const settings = () => sheet(`<div class="head"><h2>Settings</h2>${X}</div>${sw('sound', 'Sounds')}${sw('music', 'Music')}${sw('hints', 'Hints', 'After five seconds without a swipe, two candies lean together. You still do the swiping.')}${sw('calm', 'Less motion')}<p class="note" style="margin-top:16px">Taffy Pull ${VERSION.split('-').slice(0, 2).join('.')}</p>`);
+  const appSays = k => (window.__appAudio || {})[k] !== false, APPOFF = 'Off in Pocket Table’s settings';     // the app's own switch (apply(), below)
+  const settings = () => sheet(`<div class="head"><h2>Settings</h2>${X}</div>${sw('sound', 'Sounds', appSays('fx') ? '' : APPOFF)}${sw('music', 'Music', appSays('music') ? '' : APPOFF)}${sw('hints', 'Hints', 'After five seconds without a swipe, two candies lean together. You still do the swiping.')}${sw('calm', 'Less motion')}<p class="note" style="margin-top:16px">Taffy Pull ${VERSION.split('-').slice(0, 2).join('.')}</p>`);
 
   // ----- buttons -----
   const acts = {
@@ -269,7 +272,10 @@ const UI = (() => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.id === 'cd') acts.join(); if (e.key === 'Enter' && e.target.id === 'nm') e.target.blur(); });
   document.addEventListener('focusout', () => setTimeout(() => { if (page && page.k === 'lobby') draw(); }, 50));
   for (const n of ['pointerdown', 'pointerup', 'touchend']) document.addEventListener(n, () => SFX.init(), { passive: true });
-  function apply() { SFX.on(P.sound); SFX.musicOn(P.music); DRAW.calm = P.calm; }
+  function apply() { SFX.on(P.sound && appSays('fx')); SFX.musicOn(P.music && appSays('music')); DRAW.calm = P.calm; }
+  // Pocket Table's own Settings (games-ios/docs/LAYOUT.md section 5): window.__appAudio = {fx, music} counts on top of the switches here,
+  // and an appaudio event says it changed: the music stops or starts again and the effects stop, at once. The websites have none.
+  addEventListener('appaudio', () => { apply(); if ($('#sheet.on [data-k=sound]')) settings(); });
 
   // ----- the toy on the title screen -----
   const H = { x: 0, y: 0, vx: 0, vy: 0, held: false, at: 0 }, hero = $('#hero'), hg = hero.getContext('2d'); let hw = 0, hh = 0;
@@ -316,6 +322,15 @@ const UI = (() => {
     if (net && game && game.gid === id) { if (lesson) endLesson(); else if (S !== net || where !== 'table') { S = null; closeOver(); go('lobby', { road: net.line.state }); } return true; }
     if (lesson || where === 'table') { endLessonQuiet(); home(); }
     connect(g.road, g.gid, g.seat, { other: g.other }); return true;
+  };
+  // Pocket Table's Delete on its home page (games-ios/docs/LAYOUT.md section 4; the app has asked): the kept game ends as Leave ends it.
+  // Connected (its lobby, its round, or a lesson while it waits): Leave itself, home included. Otherwise only this device forgets it, and
+  // whatever else is on the screen stays. Then the new list goes to the app at once (home() tells it).
+  window.__deleteSaved = id => {
+    const g = store.get('game', null); if (!g || g.gid !== id) return false;
+    if (net && game && game.gid === id) { close(); $('#faces').classList.remove('on'); $('#tip').classList.remove('on'); leave(); }
+    else { forget(); if (where === 'home') home(); else tellNow(); }
+    return true;
   };
   start();
   return { P, acts, get S() { return S; }, get net() { return net; }, get game() { return game; }, get where() { return where; }, get lesson() { return lesson; }, get page() { return page; }, sel: () => sel, step, fit, sit, home, teach, lessonStep, LESSON, deal };
