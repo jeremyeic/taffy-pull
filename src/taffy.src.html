@@ -6,6 +6,7 @@
 <title>Taffy Pull</title>
 <meta name="description" content="A live candy tug-of-war for two devices: one slab, no turns, first to bring five mallows home.">
 <meta name="theme-color" content="#fff3e4">
+<meta name="build" content="@@VERSION@@">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Taffy Pull"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -55,6 +56,7 @@ const ONGOING = {
     ONGOING.tell(ONGOING.list(g, P.name)); throw new Error((del !== null ? 'appdelete' : 'applist') + ': the list is told, nothing else runs');
   }
 }
+/*@@INCLUDE report.js@@*/
 /*@@ART@@*/
 /*@@INCLUDE engine.js@@*/
 /*@@INCLUDE bot.js@@*/

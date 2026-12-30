@@ -7,6 +7,14 @@ const UI = (() => {
   const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), TAB = uid(8);
   let S = null, net = null, game = null, where = 'home', pic = {}, page = null, me = 0, last = 0;
   // S: the sitting on the table. net: the two-device one, kept going while something else is on the table (the lesson). game: {road, gid, seat, other}
+  // Report a problem (games-ios docs/LAYOUT.md section 7): what someone fixing it needs to see it happen again. A round is its match's seed and
+  // twist (match) and the swipes (log: all of them on one device; on two, those both devices haven't played yet); live is the slab as it stands.
+  // Not this device's id (prefs.dev): with the code it would hold this device's seat.
+  let reported = null;      // what was showing when Report a problem was tapped
+  const sitting = T => { if (!T) return null; const R = T.round; return { mode: T.mode, seat: T.seat, names: T.names, match: T.match, wins: T.wins(), status: T.status(Date.now()), paused: T.paused, playing: T.playing(), stats: T.stats, rtt: T.rtt,
+    round: R && { k: R.k, h: R.h, n: R.n, acked: R.acked, final: R.final, log: R.log, live: E.pack(R.live), base: R.base && E.pack(R.base) } }; };
+  REPORT.setup({ game: 'taffy', name: () => P.name, state: () => ({ where, page: page && page.k, from: reported, lesson: lesson && { n: lesson.n, live: lesson.live }, prefs: Object.assign({}, P, { dev: undefined }), kept: store.get('game', null), game,
+    table: sitting(S), waiting: net && net !== S ? sitting(net) : null }) });
 
   // ----- small things -----
   const icon = k => `<img class="ic" src="${pic[k] || ''}" alt="">`, X = '<button class="ib" data-act="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>', BACK = '<button class="ib" data-act="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>';
@@ -141,7 +149,8 @@ const UI = (() => {
       over('end' + M.k + wait + gone + st + S.isReady(1 - me), `<div class="pop w${p}"><h2>${title}</h2><p>${how}</p><div class="score"><b style="${a ? 'color:var(--mint)' : ''}">${s.score[a]}</b><i>to</i><b style="${a ? 'color:var(--rasp)' : ''}">${s.score[b]}</b></div>${M.best > 1 ? dots(w, M.best) : ''}<table class="facts"><tr><td>${s.pops[a]}</td><td>candies popped</td><td>${s.pops[b]}</td></tr><tr><td>${s.made[a]}</td><td>specials made</td><td>${s.made[b]}</td></tr><tr><td>${s.yanks[a]}</td><td>yanks</td><td>${s.yanks[b]}</td></tr></table><div class="acts"><button class="b${me ? ' mint' : ''}" data-act="next" ${wait || gone ? 'disabled' : ''}>${st === 'left' ? `${them()} has left` : gone ? `${them()} has gone quiet…` : wait ? `Waiting for ${them()}…` : final ? 'Play again' : 'Next round'}</button><button class="b small plain" data-act="leave">${final ? 'Done' : 'Leave'}</button></div></div>`, true); return;
     }
     ended = 0;
-    if (st === 'paused') return over('paused', `<div class="pop"><h2>Paused</h2>${S.mode === 'net' ? `<p>${them()} is waiting too.</p>` : ''}<div class="acts"><button class="b" data-act="unpause">Carry on</button><button class="b small plain" data-act="guide">How to play</button><button class="b small plain" data-act="settings">Settings</button><button class="b small plain" data-act="leave">Leave the game</button></div></div>`, true);
+    if (st === 'paused' && REPORT.isOpen()) return closeOver();      // Report a problem is open over the paused round: the slab shows behind it, the pop comes back after
+    if (st === 'paused') return over('paused', `<div class="pop menu"><h2>Paused</h2>${S.mode === 'net' ? `<p>${them()} is waiting too.</p>` : ''}<div class="acts"><button class="b" data-act="unpause">Carry on</button><button class="b small plain" data-act="guide">How to play</button><button class="b small plain" data-act="settings">Settings</button><button class="b small plain" data-act="report">Report a problem</button><button class="b small plain" data-act="leave">Leave the game</button></div></div>`, true);
     if (st === 'theypaused') return over('they', `<div class="pop"><h2>One moment</h2><p>${them()} paused the game.</p><div class="acts"><button class="b small plain" data-act="leave">Leave the game</button></div></div>`, true);
     if (st === 'left') return over('left', `<div class="pop"><h2>${them()} left</h2><p>That’s the end of this one.</p><div class="acts"><button class="b" data-act="leave">Back to the start</button></div></div>`, true);
     if (st === 'away') return over('away', `<div class="pop"><h2>Where’s ${them()}?</h2><p>Their device has gone quiet. The round waits, and goes on when they’re back.</p><div class="acts"><button class="b small plain" data-act="leave">Leave the game</button></div></div>`, true);
@@ -262,7 +271,7 @@ const UI = (() => {
     <h3>Twists</h3><p>From the second round, each round can bring one. Whoever lost the last round starts with half an arm.</p>${Object.entries(E.TWISTS).filter(([k]) => k !== 'plain').map(([, t]) => `<p style="margin-top:7px"><b>${t.name}.</b> ${t.line}</p>`).join('')}
     ${lesson || (S && where === 'table') ? '' : '<button class="b" style="width:100%;margin-top:20px" data-act="learn">Try it, hands on</button>'}`); };
   const appSays = k => (window.__appAudio || {})[k] !== false, APPOFF = 'Off in Pocket Table’s settings';     // the app's own switch (apply(), below)
-  const settings = () => sheet(`<div class="head"><h2>Settings</h2>${X}</div>${sw('sound', 'Sounds', appSays('fx') ? '' : APPOFF)}${sw('music', 'Music', appSays('music') ? '' : APPOFF)}${sw('hints', 'Hints', 'After five seconds without a swipe, two candies lean together. You still do the swiping.')}${sw('calm', 'Less motion')}<p class="note" style="margin-top:16px">Taffy Pull ${VERSION.split('-').slice(0, 2).join('.')}</p>`);
+  const settings = () => sheet(`<div class="head"><h2>Settings</h2>${X}</div>${sw('sound', 'Sounds', appSays('fx') ? '' : APPOFF)}${sw('music', 'Music', appSays('music') ? '' : APPOFF)}${sw('hints', 'Hints', 'After five seconds without a swipe, two candies lean together. You still do the swiping.')}${sw('calm', 'Less motion')}<button class="b small plain" style="width:100%;margin-top:16px" data-act="report">Report a problem</button><p class="note" style="margin-top:16px">Taffy Pull ${VERSION.split('-').slice(0, 2).join('.')}</p>`);
 
   // ----- buttons -----
   const acts = {
@@ -278,6 +287,8 @@ const UI = (() => {
     startduo() { const s = SES.make({ mode: 'duo', best: P.best, twists: P.tws }); s.ready(0); s.ready(1); sit(s); }, startsolo() { const s = SES.make({ mode: 'solo', names: ['You', BOT.LEVELS[P.level].name], level: P.level, best: P.best, twists: P.tws }); s.ready(0); sit(s); },
     pause() { S.pause(true); if (lesson) acts.skip(); }, unpause() { S.pause(false); }, next() { S.ready(me); if (S.mode === 'duo') S.ready(1); overKey = overKey.replace(/^end/, 'x'); }, leave() { close(); if (net) leave(); else home(); },
     faces() { $('#faces').classList.toggle('on'); }, face(b) { $('#faces').classList.remove('on'); S.react(me, +b.dataset.i); },
+    // from Settings or the Paused pop: those close first (a round stays paused, as Pause left it), then the sheet
+    report() { const h = $('#sheet.on h2'); reported = { sheet: h ? h.textContent : null, over: overKey || null }; close(); $('#faces').classList.remove('on'); $('#tip').classList.remove('on'); if (where === 'table' && S && S.status(Date.now()) === 'paused') closeOver(); REPORT.open(); },
   };
   const endLessonQuiet = () => { if (lesson) { lesson = null; $('#lesson').classList.remove('on'); closeOver(); S = null; } };
   document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { SFX.init(); SFX.play('tap'); acts[b.dataset.act](b); } else if (e.target.id === 'sheet') close(); });
@@ -305,7 +316,8 @@ const UI = (() => {
   let turnT = 0; const turned = () => { const again = () => { if (where === 'table') fit(); settle(); }; again(); for (const t of [120, 450, 1100]) setTimeout(again, t); clearTimeout(turnT); };
   addEventListener('resize', turned); addEventListener('orientationchange', turned); addEventListener('sbox', turned);
   // An iPhone can leave the page scrolled by the height of the status bar after a turn or the keyboard, and then every touch lands too low: put it back
-  function settle() { const a = document.activeElement, v = window.visualViewport, de = document.documentElement; if (a && a.tagName === 'INPUT' || v && v.scale > 1.02) return; if (scrollX || scrollY || de.scrollTop || document.body.scrollTop || v && v.offsetTop > 1) { scrollTo(0, 0); de.scrollTop = document.body.scrollTop = 0; } }
+  // (not while Report a problem is open either: its text box is in a shadow root, so activeElement is the sheet, not an INPUT)
+  function settle() { const a = document.activeElement, v = window.visualViewport, de = document.documentElement; if (a && a.tagName === 'INPUT' || v && v.scale > 1.02 || REPORT.isOpen()) return; if (scrollX || scrollY || de.scrollTop || document.body.scrollTop || v && v.offsetTop > 1) { scrollTo(0, 0); de.scrollTop = document.body.scrollTop = 0; } }
   addEventListener('focusout', () => setTimeout(settle, 150)); setInterval(settle, 1500);
 
   // ----- start -----

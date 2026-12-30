@@ -10,7 +10,7 @@ src = re.sub(r'/\*@@INCLUDE ([\w.-]+)@@\*/', include, rd('taffy.src.html')).repl
 art = {f[:-5]: 'data:image/webp;base64,' + base64.b64encode(open(S('art', f), 'rb').read()).decode() for f in sorted(os.listdir(S('art'))) if f.endswith('.webp')}
 src = src.replace('/*@@ART@@*/', 'const ART = ' + json.dumps(art) + ';')
 version = os.environ.get('TP_VERSION') or time.strftime('%Y%m%d-%H%M') + '-' + hashlib.sha256(src.encode()).hexdigest()[:8]
-html = src.replace('@@VERSION@@', version); assert '@@' not in html
+html = src.replace('@@VERSION@@', version); assert '@@' not in re.sub(r'/\*@@REPORT-BEGIN@@\*/.*?/\*@@REPORT-END@@\*/', '', html, flags=re.S)   # the shared REPORT block (src/report.js) has its own @@ markers
 open(O('index.html'), 'w', encoding='utf-8').write(html)
 open(O('sw.js'), 'w').write(f"""// Taffy Pull service worker. Pages: network first (so updates arrive), everything else: cache first.
 const CACHE = 'taffy-{version}', CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];

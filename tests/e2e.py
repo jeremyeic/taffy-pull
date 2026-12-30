@@ -29,8 +29,8 @@ UNDER = """(()=>{const b=window.__sbox,x0=innerWidth-b.r,out=[],under=r=>r.width
 APP = """(() => { window.__sent = []; const keep = (n, o) => ({postMessage: m => { try { window.__sent.push([n, JSON.parse(JSON.stringify(m))]); } catch (_) {} if (o) o.postMessage(m); }});
   const w = window.webkit && window.webkit.messageHandlers; if (w) for (const n of ['app', 'nearby']) w[n] = keep(n, w[n]); else window.webkit = {messageHandlers: {app: keep('app'), nearby: keep('nearby')}}; })();"""
 class Dev:
-    def __init__(s, b, name, prefs=None, near=None, size=(393, 852), touch=True, corner=None, app=False, audio=None, player=None):
-        s.name = name; s.ctx = b.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, service_workers='block', permissions=['clipboard-read', 'clipboard-write']); p = prefs or '{"learned":true,"name":"%s","tws":false}' % name
+    def __init__(s, b, name, prefs=None, near=None, size=(393, 852), touch=True, corner=None, app=False, audio=None, player=None, dpr=1):
+        s.name = name; s.ctx = b.new_context(viewport={'width': size[0], 'height': size[1]}, device_scale_factor=dpr, has_touch=touch, service_workers='block', permissions=['clipboard-read', 'clipboard-write']); p = prefs or '{"learned":true,"name":"%s","tws":false}' % name
         s.ctx.add_init_script(f"self.__RELAY='http://127.0.0.1:{rel.server_address[1]}'; if(!localStorage.getItem('taffy.prefs')) localStorage.setItem('taffy.prefs','{p}');" + PLAY)
         if corner: s.ctx.add_init_script(CORNER % (corner * 2))
         if audio is not None: s.ctx.add_init_script('window.__appAudio=' + audio)
@@ -250,6 +250,111 @@ def t_name(b):
     d.tap('[data-act=online]'); d.p.fill('#nm', 'Bea'); d.tap('[data-act=back]'); time.sleep(.2); check('and typing a name tells nothing', told(d) == [] and saved(d) == 'Bea', d.sent())
     d.ctx.close()
     d = Dev(b, 'Ann'); check('website: the name as before', d.ev('UI.P.name') == 'Ann'); d.ctx.close()
+SHOTS = os.environ.get('REPORT_SHOTS')      # a folder for t_report's two pictures (the sheet from the Paused pop and from home), if given
+# the round in a report played again from its seed and swipes: the same slab as the report's
+REPLAY = """(r => { const T = r.table, m = T.match, s = E.newRound({seed: m.seed, twist: m.tw, arm: m.arm, goal: m.goal, halves: T.mode === 'duo'}), live = E.unpack(T.round.live);
+  while (s.t < live.t && s.phase !== 'over') { const t = s.t + 1; E.step(s, T.round.log.filter(x => x.t === t).sort((a, b) => a.p - b.p || a.n - b.n)); }
+  return s.t === live.t && E.hash(s) === E.hash(live); })"""
+def t_report(b):
+    """Report a problem (games-ios docs/LAYOUT.md section 7): from home (Settings) and from the Paused pop, a round kept paused under it,
+    kept while offline, refused, on two devices, and in the app"""
+    RELAY.reports.clear(); e0 = len(ERRS)
+    def got(n, t=8):
+        t0 = time.time()
+        while time.time() - t0 < t and len(RELAY.reports) < n: time.sleep(.1)
+        return len(RELAY.reports) >= n
+    say = lambda d: d.p.evaluate("(()=>{const h=document.querySelector('#report-sheet');return h&&h.shadowRoot?h.shadowRoot.querySelector('.say').textContent:null})()")
+    queue = lambda d: json.loads(d.p.evaluate("localStorage.getItem('report.queue.v1')") or '[]')
+    def send(d, text): d.p.locator('#report-sheet textarea').fill(text); d.p.locator('#report-sheet .go').click()
+    def from_home(d): d.tap('#home [data-act=settings]'); d.tap('#sheet [data-act=report]')
+    def from_pause(d, bar='.bar.them'):
+        d.tap(bar + ' [data-act=pause]'); d.wait("document.querySelector('#over').innerText.includes('Paused')", 4); d.tap('#over [data-act=report]')
+    is_open = lambda d: d.p.locator('#report-sheet').count() == 1
+    shot = lambda d, n: SHOTS and (os.makedirs(SHOTS, exist_ok=True), d.p.screenshot(path=os.path.join(SHOTS, n)))
+    d = Dev(b, 'Ann', dpr=2); build = d.p.evaluate("document.querySelector('meta[name=build]').content")
+    # home: Settings has it; Settings closes, the sheet opens
+    from_home(d); check('report: from home (Settings) the sheet opens, Settings closes', is_open(d) and d.p.locator('#report-sheet h2').inner_text() == 'Report a problem' and not d.ev("document.querySelector('#sheet').classList.contains('on')"))
+    check('report: Send waits for words', d.p.locator('#report-sheet .go').is_disabled()); time.sleep(.3); shot(d, 'taffy-home.png')
+    d.p.keyboard.press('Escape'); check('report: Escape closes it', not is_open(d))
+    from_home(d); d.p.locator('#report-sheet .no').click(); check('report: Cancel closes it', not is_open(d) and d.ev("UI.where==='home'"))
+    # a kept game holding seat and alert secrets: the report carries the game, never those (the shared block drops them at any depth)
+    SECRETS = ('nonce', 'nonces', 'alertIds', 'alertId', 'alertTopic', 'pushToken', 'deviceToken', 'dev')      # dev: this device's id, which holds its seat
+    d.p.evaluate("localStorage.setItem('taffy.game', JSON.stringify({road: 'online', gid: 'q7k2m', seat: 0, other: 'Ben', at: Date.now(), nonce: 'n-1', alertIds: ['a1'], deep: {seats: [{nonces: ['n-2'], alertId: 'a2', alertTopic: 't', pushToken: 'p', deviceToken: 'd'}]}}))")
+    from_home(d); d.p.locator('#report-sheet input[type=file]').set_input_files(os.path.join(ROOT, 'icon-512.png'))
+    d.p.wait_for_function("() => { const i = document.querySelector('#report-sheet').shadowRoot.querySelector('.pic img'); return i && !i.hidden; }")
+    send(d, 'The home screen looks odd'); ok = got(1); r = RELAY.reports[0] if ok else {}
+    check('report: from home it reaches the relay', ok and r.get('game') == 'taffy' and r.get('where') == 'web' and r.get('text') == 'The home screen looks odd' and r.get('name') == 'Ann', {k: r.get(k) for k in ('game', 'where', 'text', 'name')})
+    check('report: with the build, the screen and the picture', bool(build) and r.get('build') == build and r.get('device', {}).get('w') == 393 and (r.get('shot') or '').startswith('data:image/jpeg') and len(r['shot']) < 600000, (r.get('build'), build, len(r.get('shot') or '')))
+    st = r.get('state') or {}
+    check('report: at home the state says so, with the prefs', st.get('where') == 'home' and st.get('table') is None and (st.get('from') or {}).get('sheet') == 'Settings' and (st.get('prefs') or {}).get('name') == 'Ann', st)
+    held = json.dumps(st); check('report: the kept game goes with it, without its secrets', (st.get('kept') or {}).get('gid') == 'q7k2m' and (st.get('kept') or {}).get('deep', {}).get('seats') == [{}] and not [k for k in SECRETS if f'"{k}"' in held], st.get('kept'))
+    check('report: the sheet closes after "Sent"', d.wait("!document.querySelector('#report-sheet')", 4)); d.p.evaluate("localStorage.setItem('taffy.game', 'null')"); d.p.reload(); d.p.wait_for_function("window.__TP&&document.querySelector('#modes button')")
+    # a round against the computer: the Paused pop has it; the round stays paused under the sheet, the pop steps aside and comes back
+    d.tap('[data-act=solo]'); d.tap('[data-act=startsolo]'); check('report: a round starts', d.wait('S&&S.mode==="solo"&&S.playing()', 9)); bots(d, lv=3); time.sleep(4)
+    from_pause(d); time.sleep(.3); t = d.ev('S.live.t')
+    check('report: from the Paused pop the sheet opens, the pop steps aside', is_open(d) and not d.ev("document.querySelector('#over').classList.contains('on')"), d.ev("document.querySelector('#over').className"))
+    shot(d, 'taffy-menu.png'); time.sleep(1)
+    check('report: and the round stays paused under it', d.ev('S.paused[0]&&!S.playing()') and d.ev('S.live.t') == t, (d.ev('S.paused'), t, d.ev('S.live.t')))
+    d.p.keyboard.press('Escape'); check('report: Escape: the Paused pop is back, still paused', not is_open(d) and d.wait("document.querySelector('#over.on')&&document.querySelector('#over').innerText.includes('Paused')", 3) and d.ev('S.paused[0]') and d.ev('S.live.t') == t)
+    d.tap('#over [data-act=report]'); d.p.locator('#report-sheet .no').click(); check('report: Cancel: the same', not is_open(d) and d.wait("document.querySelector('#over.on')&&document.querySelector('#over').innerText.includes('Paused')", 3) and d.ev('S.paused[0]') and d.ev('S.live.t') == t)
+    d.tap('#over [data-act=report]'); send(d, 'A swipe went wrong'); ok = got(2); r = RELAY.reports[1] if ok else {}; st = r.get('state') or {}; T = st.get('table') or {}
+    check('report: from a round, the round goes with it', ok and st.get('where') == 'table' and (st.get('from') or {}).get('over') == 'paused' and T.get('mode') == 'solo' and T.get('match', {}).get('seed') == d.ev('S.match.seed') and len((T.get('round') or {}).get('log', [])) == d.ev('S.round.log.length') > 0 and T.get('paused') == [True, False], (st.get('where'), st.get('from'), T.get('mode'), len((T.get('round') or {}).get('log', []))))
+    check('report: and its seed and swipes play it again to the same slab', ok and d.p.evaluate('(r=>{const {E}=__TP;return (' + REPLAY + ')(r)})', st))
+    d.wait("!document.querySelector('#report-sheet')", 4)
+    d.tap('#over [data-act=report]'); d.p.locator('#report-sheet input.st').uncheck(); send(d, 'No game please'); ok = got(3)
+    check('report: unticked, no game goes', ok and RELAY.reports[2].get('state') is None and RELAY.reports[2].get('text') == 'No game please')
+    d.wait("!document.querySelector('#report-sheet')", 4)
+    d.p.evaluate('setTimeout(() => { throw new Error("boom in a test"); })'); time.sleep(.3)
+    d.tap('#over [data-act=report]'); send(d, 'After an error'); ok = got(4)
+    check('report: recent errors go with it', ok and any('boom in a test' in e for e in RELAY.reports[3].get('errors', [])), RELAY.reports[3].get('errors') if ok else None)
+    d.wait("!document.querySelector('#report-sheet')", 4)
+    # what's typed in the sheet, and a swipe across where the slab is, never reach the game
+    look = "[S.live.t,S.round.log.length,JSON.stringify(UI.sel()),JSON.stringify(S.fingers()),S.paused[0],UI.where,document.querySelector('#sheet').className,document.querySelector('#faces').className]"
+    before = d.ev(look); d.tap('#over [data-act=report]'); d.p.locator('#report-sheet textarea').click()
+    for k in ['t', 'a', 'k', 'e', 'Space', 'Enter', '1', 'Backspace', 'ArrowLeft', 'u']: d.p.keyboard.press(k)
+    typed = d.p.locator('#report-sheet textarea').input_value(); check('report: typing in the sheet stays in the sheet', typed == 'take u\n', repr(typed))
+    d.swipe((7, 2), (8, 2)); d.swipe((6, 3), (6, 4)); time.sleep(.3)
+    check('report: and a swipe over the slab doesn’t reach it', d.ev(look) == before and is_open(d), (before, d.ev(look)))
+    d.p.keyboard.press('Escape'); check('report: the game is as it was', d.ev(look) == before, (before, d.ev(look)))
+    # an older relay (no /report yet): kept, never "Sent"; one that says it isn't a report: refused and dropped
+    RELAY.report_status = 404; d.tap('#over [data-act=report]'); send(d, 'An old relay')
+    check('report: a relay without /report: kept, not "Sent"', d.wait("(()=>{const h=document.querySelector('#report-sheet');return h&&/Kept on this device/.test(h.shadowRoot.querySelector('.say').textContent)})()", 8) and len(queue(d)) == 1 and len(RELAY.reports) == 4, (say(d), queue(d)))
+    d.wait("!document.querySelector('#report-sheet')", 5)
+    RELAY.report_status = 400; d.tap('#over [data-act=report]'); send(d, 'Not a report')
+    check('report: refused as not a report: dropped, and it says so', d.wait("(()=>{const h=document.querySelector('#report-sheet');return h&&/refused/.test(h.shadowRoot.querySelector('.say').textContent)})()", 8) and d.p.evaluate("localStorage.getItem('report.queue.v1')") is None, say(d))
+    RELAY.report_status = 0; d.wait("!document.querySelector('#report-sheet')", 5)
+    # no internet: kept on the device, and sent by itself on the next load once it's back
+    RELAY.go_down(); d.tap('#over [data-act=report]'); send(d, 'Sent while offline')
+    check('report: offline, it is kept', d.wait("(()=>{const h=document.querySelector('#report-sheet');return h&&/Kept on this device/.test(h.shadowRoot.querySelector('.say').textContent)})()", 8) and len(RELAY.reports) == 4 and len(queue(d)) == 1, (say(d), queue(d)))
+    RELAY.come_up(); d.p.reload(); d.p.wait_for_function('window.__TP'); ok = got(5, 12)
+    check('report: back online, it goes by itself', ok and RELAY.reports[4].get('text') == 'Sent while offline' and d.p.evaluate("localStorage.getItem('report.queue.v1')") is None, [x.get('text') for x in RELAY.reports])
+    d.ctx.close()
+    # two devices: the sheet over a paused round does what Pause does there: the other device waits on "paused" until it's carried on
+    a, c = pair(b, need=3); begin(a, c); bots(a, c, lv=1); time.sleep(2); from_pause(c, '.bar.them')
+    check('report: two devices: the sheet opens over the paused round', is_open(c) and c.ev('S.paused[1]') and not c.ev("document.querySelector('#over').classList.contains('on')"))
+    check('report: and the other device sees it paused', a.wait("S.status(Date.now())==='theypaused'&&document.querySelector('#over').innerText.includes('Ben paused')", 5), a.ev('S.status(Date.now())'))
+    t = a.ev('S.live.t'); time.sleep(1.2); check('report: and its clock stops', a.ev('S.live.t') - t < 3 and a.ev("S.status(Date.now())==='theypaused'"), (t, a.ev('S.live.t')))
+    send(c, 'On two devices'); ok = got(6); st = (RELAY.reports[5].get('state') if ok else None) or {}; T = st.get('table') or {}
+    check('report: with the game, its code and both names (not the device id)', ok and '"dev"' not in json.dumps(st) and T.get('mode') == 'net' and T.get('seat') == 1 and T.get('status') == 'paused' and (st.get('game') or {}).get('gid') == c.ev('UI.game.gid') and T.get('names') == ['Ann', 'Ben'], (T.get('mode'), T.get('seat'), T.get('status'), st.get('game'), T.get('names')))
+    c.wait("!document.querySelector('#report-sheet')", 4)
+    check('report: the Paused pop is back, the other still waits', c.wait("document.querySelector('#over.on')&&document.querySelector('#over').innerText.includes('Paused')", 3) and a.ev("S.status(Date.now())==='theypaused'"))
+    c.tap('#over [data-act=unpause]'); check('report: Carry on: on for both', a.wait('S.playing()', 8) and c.wait('S.playing()', 8))
+    a.ctx.close(); c.ctx.close()
+    # in the app: it takes the picture (op snap: of the slab, the Paused pop stepped aside), then is handed the report (op report)
+    A = Dev(b, 'App', app=True); A.tap('[data-act=solo]'); A.tap('[data-act=startsolo]'); A.wait('S&&S.playing()', 9); from_pause(A)
+    check('app: it asks for the picture', A.wait("window.__sent.some(m=>m[1].op==='snap')", 3))
+    check('app: of the slab: the Paused pop has stepped aside', not A.ev("document.querySelector('#over').classList.contains('on')") and A.ev('S.paused[0]'))
+    A.p.evaluate('window.__reportSnapped("data:image/jpeg;base64,/9j/4AAQ")'); A.p.wait_for_selector('#report-sheet input.sh', timeout=3000)
+    check('app: no file box, a picture box instead', A.p.locator('#report-sheet input[type=file]').count() == 0)
+    n = len(RELAY.reports); A.p.locator('#report-sheet textarea').fill('From the app'); A.p.locator('#report-sheet .go').click()
+    check('app: the app is handed it', A.wait("window.__sent.some(m=>m[1].op==='report')", 3))
+    m = [x[1] for x in A.sent('report')][0]
+    check('app: the game, the words and the picture asked for', m['report']['game'] == 'taffy' and m['report']['text'] == 'From the app' and m['shot'] is True and m['report']['where'] == 'app' and (m['report'].get('state') or {}).get('table', {}).get('mode') == 'solo', {k: m['report'].get(k) for k in ('game', 'text', 'where')})
+    time.sleep(.5); check('app: nothing went to the relay from the page', len(RELAY.reports) == n)
+    A.p.evaluate('window.__reportDone({sent: true})'); check('app: the app says sent: the sheet says so', A.wait("(()=>{const h=document.querySelector('#report-sheet');return h&&/Sent/.test(h.shadowRoot.querySelector('.say').textContent)})()", 3))
+    check('app: then the Paused pop again', A.wait("document.querySelector('#over.on')&&document.querySelector('#over').innerText.includes('Paused')", 4) and A.ev('S.paused[0]'))
+    A.ctx.close()
+    ERRS[e0:] = [e for e in ERRS[e0:] if 'boom in a test' not in e and 'status of 400' not in e]      # the error made on purpose, and the relay's 400 on purpose
 def t_fits(b):
     for w, h, *k in ((393, 852), (393, 660), (360, 560), (320, 568), (852, 393), (667, 331), (820, 1180), (1180, 820), (1440, 900), (466, 678, 84, 164), (951, 669, 84, 112)):
         d = Dev(b, 'Ann', size=(w, h), corner=tuple(k) or None); bad = []

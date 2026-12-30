@@ -33,6 +33,7 @@ player at each end, and practice against four computer players. There's a six-st
 | `src/bot.js` | The computer players |
 | `src/draw.js`, `src/ui.js`, `src/style.css` | The table and the screens |
 | `src/sfx.js` | Music and effects, all made in code |
+| `src/report.js` | Report a problem (in Settings and on the Paused pop): the games' shared sheet, copied from `games-ios/report/report.js` by its `tools/report_copy.py`. Don't edit it here |
 | `tools/art.py`, `tools/icon.py` | Render the candies and the icon |
 
 ## Tests
