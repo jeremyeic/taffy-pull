@@ -37,7 +37,9 @@ player at each end, and practice against four computer players. There's a six-st
 | `tools/art.py`, `tools/icon.py` | Render the candies and the icon |
 
 ## Tests
-- `python3 tests/run.py` runs the rules and sync tests in macOS `jsc`. `sync 12000` plays that many random matches over bad lines;
+- `python3 tests/run.py` runs the rules and sync tests in macOS `jsc`. `sync 12000` plays that many random matches over bad lines
+  (`sync 12000 rest`: on devices that sleep between rounds, as the page does);
   `play 1 1 600 crowd` measures balance with that twist.
 - `python tests/e2e.py [names]` plays whole matches between two pages in Chrome (needs Playwright), against `tests/mock_relay.py`.
+- `python tests/rest.py` checks that the page stops drawing when nobody plays, and that everything still happens on time from there (`rest.py real` sits the waits out).
 - `tests/sfx_check.py` measures every sound. `tests/look.py` takes pictures of every screen.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rules and balance in macOS's jsc (no Node needed).
   run.py                      the tests (rules_test.js, mirror_test.js, sync_test.js)
-  run.py sync N               N whole matches over bad lines
+  run.py sync N [rest]        N whole matches over bad lines; rest: on devices that sleep while no round is running, as the page does
   run.py play LEVEL LEVEL N [twist] ['{"cfg":{"zone":3}}']   N rounds between two computer players, and what they were like"""
 import os, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -36,11 +36,11 @@ if __name__ == '__main__':
         print(f"  specials {m(lambda r: r['made']):.1f} (pin {m(lambda r: r['m1']):.1f} fizz {m(lambda r: r['m2']):.1f} swirl {m(lambda r: r['m3']):.2f})  switched, then set off {m(lambda r: r['stolen']):.2f}  yanks {m(lambda r: r['yanks']):.1f}  stuck {m(lambda r: r['nope']):.1f}  robbed {m(lambda r: r['robbed']):.1f} slips {m(lambda r: r['slip']):.1f}")
         sys.exit()
     if sys.argv[1:2] == ['sync']:
-        with ThreadPoolExecutor(6) as ex: out = list(ex.map(lambda k: run('sync_test.js', f'const MATCHES={int(sys.argv[2]) // 6 + 1},FROM={k * 100000 + int(sys.argv[3] if len(sys.argv) > 3 else 0)};\n'), range(6)))
+        with ThreadPoolExecutor(6) as ex: out = list(ex.map(lambda k: run('sync_test.js', f'const MATCHES={int(sys.argv[2]) // 6 + 1},FROM={k * 100000 + int(sys.argv[3] if sys.argv[3:] and sys.argv[3].isdigit() else 0)}' + (',REST=1' if 'rest' in sys.argv else '') + ';\n'), range(6)))
         for p in out: print(p.stdout + p.stderr)
         sys.exit(any(p.returncode or 'all passed' not in p.stdout for p in out))
     bad = 0
-    for t in ('rules_test.js', 'mirror_test.js', 'sync_test.js'):
+    for t, h in (('rules_test.js', ''), ('mirror_test.js', ''), ('sync_test.js', ''), ('sync_test.js', 'const REST=1;\n')):
         if not os.path.exists(os.path.join(R, 'tests', t)): continue
-        p = run(t); print('== ' + t + '\n' + p.stdout + p.stderr); bad |= p.returncode or 'FAIL' in p.stdout or 'all passed' not in p.stdout
+        p = run(t, h); print('== ' + t + (' (with rests)' if h else '') + '\n' + p.stdout + p.stderr); bad |= p.returncode or 'FAIL' in p.stdout or 'all passed' not in p.stdout
     sys.exit(1 if bad else 0)

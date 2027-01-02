@@ -107,8 +107,9 @@ const SES = (() => {
     let clock = 0; const nowT = () => at(clock);
 
     // ----- packets -----
+    const beatNow = () => !peer.seen || peer.gone ? LONE_BEAT : R && !R.final && R.live.phase !== 'over' ? BEAT : IDLE_BEAT;
     function talk(now) {
-      const busy = R && !R.final && R.live.phase !== 'over', beat = !peer.seen || peer.gone ? LONE_BEAT : busy ? BEAT : IDLE_BEAT, dt = now - lastSent;
+      const beat = beatNow(), dt = now - lastSent;
       if (peer.gone !== (now - peer.seen > GONE)) { peer.gone = !peer.gone; if (!peer.gone) peer.back = now; }
       if (taken) return;                                                 // somebody else has this seat
       if (!(dt >= beat || (urgent && dt >= 30))) return;
@@ -206,6 +207,8 @@ const SES = (() => {
         return 'ok';
       },
       get paused() { return paused; }, get rtt() { return rtt; }, get stats() { return { desyncs, winds, rebases, off, need, needSv, blk, h: R && R.h }; },
+      // while no round is running: ms until frame() has something to do that no swipe, button or packet sets off: a packet to send, the other device silent for too long
+      due(now) { return Math.max(0, Math.min(taken ? Infinity : lastSent + (urgent ? 30 : beatNow()), peer.gone ? Infinity : peer.seen + GONE + 1) - now); },
       bye() { if (net && !taken) for (let i = 0; i < 3; i++) send({ v: version, s: seat, pg: page, bye: 1 }); },
       get peerSeen() { return peer.seen; },
     };

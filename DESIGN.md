@@ -49,6 +49,17 @@ Roads (src/net.js): online through the game relay's live frames, nearby through 
 
 **On purpose:** in the other games a touch only shows and a button does it, with an Undo. Not here: in a live race a swipe has to count at once.
 
+## Sparing the battery (2027-01-01)
+The page used to draw 60 pictures a second for ever, also when nobody played. Now it sleeps outside a round (`rest` in src/ui.js, tests/rest.py):
+- **A round is never slowed down**, from the first count to the last candy, and neither is a lesson step: every frame is a step and a picture.
+- **The slab behind a pop** (paused, the other player away or gone, the result): 10 pictures a second, none after 10 seconds.
+- **The title screen**: 30 a second, 15 after 20 seconds without a touch (30 while the mallow swings), none after a minute; behind a sheet 10, and none after 10 seconds.
+  It comes to rest with the mallow hanging still and its eyes open.
+- **The other pages**: no pictures, and no frames asked for.
+- **With a second device** the session goes on as before while the picture rests: it is stepped when `due()` (src/session.js) says a packet has to go or the other
+  device has been silent too long, and as soon as a packet arrives. A timer never steps it, it only asks for a frame, so a hidden page sends nothing, as before.
+- Any touch, key, turn, packet that changes something, or coming back to the page wakes it. What turns and breathes goes on from where it stood (`DRAW.slip`).
+
 ## Look
 A seaside candy kitchen in daylight: pale marble slab, copper pans of cocoa at both ends, cream and peach air, cocoa-brown words.
 Raspberry `#e2356f` is A, mint `#12a594` is B; their taffy ropes are striped with cream. Type: "Shrikhand" for titles and scores,

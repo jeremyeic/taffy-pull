@@ -23,7 +23,7 @@ const UI = (() => {
   const sheet = html => { $('#sheet').innerHTML = `<div>${html}</div>`; $('#sheet').classList.add('on'); }, close = () => { $('#sheet').classList.remove('on'); $('#sheet').innerHTML = ''; };
   const sw = (k, t, s = '') => `<div class="set"><span>${t}${s ? `<small>${s}</small>` : ''}</span><button class="sw" role="switch" aria-checked="${!!P[k]}" aria-label="${t}" data-act="sw" data-k="${k}"></button></div>`;
   const seg = (k, now, list) => `<div class="seg">${list.map(([v, t]) => `<button data-act="seg" data-k="${k}" data-v="${v}" aria-pressed="${String(v) === String(now)}">${t}</button>`).join('')}</div>`;
-  function show(w) { where = w; for (const s of ['home', 'page', 'table']) $('#' + s).classList.toggle('on', s === w); if (w === 'table') fit(); awake(); }
+  function show(w) { where = w; setHalt(false); wake(); for (const s of ['home', 'page', 'table']) $('#' + s).classList.toggle('on', s === w); if (w === 'table') fit(); awake(); }
   const awake = () => NET.awake(where === 'table' && !!S && !document.hidden && !S.over()); let lit = null; function lamp() { const on = where === 'table' && !!S && !document.hidden && !S.over(); if (on !== lit) { lit = on; NET.awake(on); } }
 
   // ----- home -----
@@ -78,7 +78,7 @@ const UI = (() => {
   function connect(road, gid, seat, o = {}) {
     drop(); game = { road, gid, seat, other: o.other || '', at: Date.now() }; keep();
     net = SES.make({ mode: 'net', seat, names: seat ? ['', P.name || 'Player two'] : [P.name || 'Player one', ''], best: P.best, twists: P.tws, dev: P.dev, send: m => line.send(m) });
-    const line = net.line = (road === 'nearby' ? NET.nearby : NET.online)(gid, { host: !seat, label: P.name || 'a game', msg: m => { if (net && net.line === line) { net.recv(m, Date.now()); seen(); } }, state: s => { if (page) { page.road = s; draw(); } } });
+    const line = net.line = (road === 'nearby' ? NET.nearby : NET.online)(gid, { host: !seat, label: P.name || 'a game', msg: m => { if (net && net.line === line) { net.recv(m, Date.now()); seen(); soon(); } }, state: s => { if (page) { page.road = s; draw(); } } });
     try { localStorage.setItem('taffy.tab', TAB + gid + seat); sessionStorage.setItem('taffy.live', '1'); } catch (_) {}
     me = seat; go('lobby', { road: line.state }); quietSince = Date.now();
   }
@@ -114,6 +114,7 @@ const UI = (() => {
     // a bar along the top stops short of the corner: upright theirs is at the top, sideways theirs is the right half and yours the left
     const clear = (b, end, k, own) => { b.style[end] = k > 0 && b.getBoundingClientRect().top < K.h ? Math.max(own + 12, k + 6) + 'px' : ''; };
     clear(them, 'right', K.r, sr); clear(side ? mine : them, 'left', K.l, sl); if (side) { them.style.left = ''; mine.style.right = ''; } else mine.style.left = mine.style.right = '';
+    wake();                                                                                            // (the canvas is empty now)
     const a = $('#app').getBoundingClientRect(); DRAW.meters = [0, 1].map(p => { const e = $(`.bar.p${p} .arm`); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height }; });
   }
   const corner = () => { const k = window.__sbox || {}; return { l: +k.l || 0, r: +k.r || 0, h: +k.h || 0 }; };
@@ -134,7 +135,7 @@ const UI = (() => {
   }
 
   // ----- what lies over the slab -----
-  let overKey = ''; function over(key, html, dim) { if (key === overKey) return; overKey = key; const o = $('#over'); o.innerHTML = html; o.className = 'on' + (dim ? ' dim' : ''); } function closeOver() { if (!overKey) return; overKey = ''; $('#over').className = ''; $('#over').innerHTML = ''; }
+  let overKey = '', dimmed = false; function over(key, html, dim) { if (key === overKey) return; overKey = key; dimmed = !!dim; const o = $('#over'); o.innerHTML = html; o.className = 'on' + (dim ? ' dim' : ''); } function closeOver() { if (!overKey) return; overKey = ''; dimmed = false; $('#over').className = ''; $('#over').innerHTML = ''; }
   let fronts = -1, ended = 0, lastCount = 0;
   const dots = (w, best) => `<div class="dots">${[0, 1].map(p => `<span class="${p ? 'bb' : 'a'}">${Array.from({ length: best }, (_, i) => `<i class="${i < w[p] ? 'on' : ''}"></i>`).join('')}</span>`).join('')}</div>`;
   function curtain(s, now) {
@@ -175,11 +176,41 @@ const UI = (() => {
     else if (e.e === 'carry') SFX.play('pull', { n: 1, me: mine });
     else if (e.e === 'nope') { if (mine) { SFX.play('nope', k); if (e.o && !duo && (P.theirs || 0) < 3) { P.theirs = (P.theirs || 0) + 1; save(); tip('That special is theirs. <b>Only they</b> can set it off.', 3000); } else if (e.m && !duo && (P.mal || 0) < 2) { P.mal = (P.mal || 0) + 1; save(); tip('A mallow swaps when the candy it trades with <b>makes a match</b>.', 3000); } } } else if (e.e === 'robbed') { if (mine) SFX.play('robbed', k); } else if (e.e === 'time') SFX.play('time'); else if (e.e === 'extra') { SFX.play('go'); tip('Level! The next mallow home wins.', 3000); } else if (e.e === 'shake') SFX.play('shuffle');
   }
-  function tick() { requestAnimationFrame(tick); step(Date.now()); }
+  // To spare the battery the page doesn't draw for ever. While a round is running or counting down nothing here is different: every frame is a step and
+  // a picture. Everywhere else rest() lets the page sleep on a timer: the title screen draws 30 pictures a second, 15 after 20 seconds without a
+  // touch (30 while the mallow swings) and none after a minute; the slab behind a pop, and the title screen behind a sheet, 10 a second and none after
+  // 10 seconds; the other pages none. With a second device the session still gets its steps, when due() says so and when a packet arrives, without a
+  // picture. A timer never steps, it only asks for a frame: with the page hidden there are none, as ever.
+  // raf: the frame asked for (one at a time). nap: the timer. lively: when something last happened. drew: the last picture. asleep: no more pictures until woken
+  let on = false, raf = 0, nap = 0, lively = Date.now(), drew = 0, ticked = 0, stirred = 0, stirT = -1, woken = true, sparing = false, asleep = false, halt = false;
+  function tick() {
+    const now = Date.now(), gap = now - ticked, p = pace(now); raf = p ? 0 : requestAnimationFrame(tick); if (p) nap = setTimeout(soon, 1000);      // asked for first: a step that goes wrong doesn't end it
+    sparing = !woken && p > 0 && now >= drew && drew + p - now > 5; if (asleep) DRAW.slip(Math.max(0, sparing ? gap : gap - 16)); ticked = now; woken = asleep = false;
+    try { step(now); } finally { sparing = false; } rest();
+  }
+  function soon() { if (!on || raf) return; clearTimeout(nap); nap = 0; raf = requestAnimationFrame(tick); }
+  function wake() { lively = Date.now(); woken = true; soon(); }
+  // ms between pictures: 0 every frame, Infinity none. The last one before a rest has the mallow hanging still and everybody's eyes open
+  function pace(now) {
+    const calm = now - lively; if (where === 'table') return !halt || now - stirred < 500 || DRAW.moving ? 0 : calm < 10000 || DRAW.wink ? 100 : Infinity;
+    if (where !== 'home') return Infinity; if (H.held || now < H.free) return 0; const far = Math.hypot(H.x, H.y) + Math.hypot(H.vx, H.vy) / 12, done = far < .5 && !DRAW.wink;      // far: how far it swings, in px
+    return covered() ? calm < 10000 || !done ? 100 : Infinity : calm < 20000 || far > 6 ? 33 : calm < 60000 || !done ? 66 : Infinity;
+  }
+  const covered = () => $('#sheet').classList.contains('on') || REPORT.isOpen();
+  // The table with no round running on it: a pop lies over the slab (paused, the other player away, the result), or Report a problem over a paused round
+  function setHalt(h) { if (h !== halt) { halt = h; lively = Date.now(); $('#table').classList.toggle('halt', h); } }
+  function rest() {
+    const now = Date.now(), p = pace(now); if (woken || !p) return soon();
+    const w = Math.min(Math.max(0, Math.min(p, drew + p - now) - 5), net ? Math.min(1000, net.due(now)) : Infinity, REPORT.isOpen() ? 250 : Infinity);      // (that sheet can close by itself)
+    asleep = p === Infinity; if (raf) cancelAnimationFrame(raf); raf = 0; clearTimeout(nap); nap = w === Infinity ? 0 : setTimeout(soon, w);
+  }
+  for (const n of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown', 'input']) addEventListener(n, wake, { capture: true, passive: true });
+  for (const n of ['pointermove', 'wheel']) addEventListener(n, () => { if (Date.now() - lively > 1000) wake(); else lively = Date.now(); }, { capture: true, passive: true });
+  addEventListener('pageshow', wake); document.fonts.addEventListener('loadingdone', wake); new ResizeObserver(wake).observe($('#hero'));
   function step(now) {
     if (net && net !== S) { net.frame(now); if (page && page.k === 'lobby') draw(); const h = !['alone', 'away', 'left'].includes(net.status(now)); if (h && !wasHere) { SFX.play('join'); wasHere = true; quietSince = now; } if (net.live && !net.over() || net.match.k && net.countdown(now) > 60) { if (lesson) { lesson = null; $('#lesson').classList.remove('on'); } close(); sit(net, net.seat); }
       if (net && now - quietSince > 15 * 60e3 && where !== 'table') { const g = game; drop(); store.set('game', g); home(); tip('That game went to sleep. Tap <b>Back to your game</b> to wake it.', 5000); } }
-    if (where === 'home') { heroStep(now); return; }
+    if (where === 'home') { if (!sparing) { heroStep(now); drew = now; } return; }
     if (where !== 'table' || !S) return;
     const list = S.frame(now), s = S.live; if (!s) return; const M = S.match;
     if (fronts !== M.k) { fronts = M.k; if (S === net) keep(); DRAW.reset(); sel = [0, 0]; lastAct = [now, now]; hint = null; reacts = S.reacts().map(r => r[0]); if (!lesson) lastCount = 0; bars(); fit(); }
@@ -190,8 +221,9 @@ const UI = (() => {
     if (P.hints && !hint && on && !lesson && S.mode !== 'duo' && now - lastAct[me] > 5000 && now - hintAt > 400) { const m = BOT.hint(s, me); hintAt = now; if (m) hint = [s.id[m[0]], s.id[m[1]]]; }
     for (const p of [0, 1]) if (sel[p] && E.where(s, sel[p]) < 0) sel[p] = 0;
     const full = [0, 1].map(p => s.arm[p] >= s.cfg.arm && s.phase !== 'over');
-    DRAW.frame({ s, part: S.part(now), now, view: me, duo: S.mode === 'duo', sel, fingers: S.fingers(), full, hint: on ? hint : null, winds: S.stats.winds, me: S.mode === 'duo' ? null : me, lit: lesson ? lesson.lit : null });
-    hud(s, now); curtain(s, now); lamp();
+    if (s.t !== stirT) { stirT = s.t; stirred = now; }
+    if (!sparing) { drew = now; DRAW.frame({ s, part: S.part(now), now, view: me, duo: S.mode === 'duo', sel, fingers: S.fingers(), full, hint: on ? hint : null, winds: S.stats.winds, me: S.mode === 'duo' ? null : me, lit: lesson ? lesson.lit : null }); }
+    hud(s, now); curtain(s, now); lamp(); setHalt(dimmed || REPORT.isOpen() && S.status(now) === 'paused');
     if (S.mode === 'net') S.reacts().forEach((r, p) => { if (r[0] !== reacts[p]) { reacts[p] = r[0]; bubble(p, r[1]); } });
   }
   function bubble(p, i) { document.querySelectorAll('.bub.p' + p).forEach(b => b.remove()); const G = DRAW.G, b = document.createElement('div'); b.className = 'bub p' + p; b.innerHTML = `<img src="${pic['f' + FACES[i]] || ''}" alt="">`; const up = p !== me; b.style.cssText = G.side ? (up ? `right:${Math.max(70, corner().r + 6)}px;top:64px` : 'left:20px;top:64px') : up ? `left:26px;top:${G.oy - G.C * 1.1}px` : `left:26px;top:${G.oy + G.bh - 40}px`; $('#table').appendChild(b); SFX.play('react', { n: i, me: !up }); setTimeout(() => b.remove(), 2200); }
@@ -301,19 +333,19 @@ const UI = (() => {
   addEventListener('appaudio', () => { apply(); if ($('#sheet.on [data-k=sound]')) settings(); });
 
   // ----- the toy on the title screen -----
-  const H = { x: 0, y: 0, vx: 0, vy: 0, held: false, at: 0 }, hero = $('#hero'), hg = hero.getContext('2d'); let hw = 0, hh = 0;
+  const H = { x: 0, y: 0, vx: 0, vy: 0, held: false, at: 0, free: 0 }, hero = $('#hero'), hg = hero.getContext('2d'); let hw = 0, hh = 0;
   function heroStep(now) {
     const w = hero.clientWidth, h = hero.clientHeight, d = Math.min(3, devicePixelRatio || 1); if (w !== hw || h !== hh || hero.width !== Math.round(w * d)) { hw = w; hh = h; hero.width = Math.round(w * d); hero.height = Math.round(h * d); }
-    const dt = Math.min(.04, (now - H.at) / 1000); H.at = now; if (!H.held) { if (!P.calm && now > (H.next || 0)) { H.vx += (H.dir = -(H.dir || 1)) * w * 1.1; H.next = now + 1300 + Math.random() * 1700; } for (let i = 0; i < 4; i++) { const q = dt / 4; H.vx += (-H.x * 130 - H.vx * 5.5) * q; H.vy += (-H.y * 170 - H.vy * 7) * q; H.x += H.vx * q; H.y += H.vy * q; } }
+    let dt = Math.min(.1, (now - H.at) / 1000); H.at = now; if (!H.held) { if (!P.calm && now > (H.next || 0) && now - lively < 57000 && !covered()) { H.vx += (H.dir = -(H.dir || 1)) * w * 1.1; H.next = now + 1300 + Math.random() * 1700; dt = Math.min(dt, .017); } const n = Math.max(4, Math.ceil(dt / .005)); for (let i = 0; i < n; i++) { const q = dt / n; H.vx += (-H.x * 130 - H.vx * 5.5) * q; H.vy += (-H.y * 170 - H.vy * 7) * q; H.x += H.vx * q; H.y += H.vy * q; } }
     if (w && h) DRAW.hero(hg, w, h, now, { x: H.x, y: H.y, vx: H.held ? 0 : H.vx * .05, held: H.held });
   }
   hero.addEventListener('pointerdown', e => { H.held = true; H.px = e.clientX - H.x; H.py = e.clientY - H.y; hero.setPointerCapture(e.pointerId); SFX.init(); SFX.play('lift'); }); hero.addEventListener('pointermove', e => { if (H.held) { H.x = Math.max(-hw * .38, Math.min(hw * .38, e.clientX - H.px)); H.y = Math.max(-hh * .3, Math.min(hh * .3, e.clientY - H.py)); H.vx = H.vy = 0; } });
-  for (const n of ['pointerup', 'pointercancel']) hero.addEventListener(n, () => { if (H.held) { H.held = false; H.next = Date.now() + 2500; SFX.play('pull', { n: 2 }); } });
+  for (const n of ['pointerup', 'pointercancel']) hero.addEventListener(n, () => { if (H.held) { H.held = false; H.free = Date.now() + 2000; H.next = Date.now() + 2500; SFX.play('pull', { n: 2 }); } });
 
   // ----- coming and going, turning -----
-  document.addEventListener('visibilitychange', () => { const h = document.hidden; SFX.hold(h); if (S && where === 'table' && !lesson) { if (h) { if (!S.over() && !S.paused[S.net ? S.seat : 0]) { S.pause(true); S.auto = true; S.frame(Date.now()); } } else if (S.auto) { S.auto = false; if (S.net) S.pause(false); } } lamp(); if (!h) quietSince = Date.now(); });
+  document.addEventListener('visibilitychange', () => { const h = document.hidden; SFX.hold(h); if (S && where === 'table' && !lesson) { if (h) { if (!S.over() && !S.paused[S.net ? S.seat : 0]) { S.pause(true); S.auto = true; S.frame(Date.now()); } } else if (S.auto) { S.auto = false; if (S.net) S.pause(false); } } lamp(); if (!h) { quietSince = Date.now(); wake(); } });
   addEventListener('pagehide', () => { NET.awake(false); if (net && game) keep(); });
-  let turnT = 0; const turned = () => { const again = () => { if (where === 'table') fit(); settle(); }; again(); for (const t of [120, 450, 1100]) setTimeout(again, t); clearTimeout(turnT); };
+  let turnT = 0; const turned = () => { const again = () => { if (where === 'table') fit(); settle(); wake(); }; again(); for (const t of [120, 450, 1100]) setTimeout(again, t); clearTimeout(turnT); };
   addEventListener('resize', turned); addEventListener('orientationchange', turned); addEventListener('sbox', turned);
   // An iPhone can leave the page scrolled by the height of the status bar after a turn or the keyboard, and then every touch lands too low: put it back
   // (not while Report a problem is open either: its text box is in a shadow root, so activeElement is the sheet, not an INPUT)
@@ -332,7 +364,7 @@ const UI = (() => {
   }
   async function start() {
     DRAW.mount($('#bg'), fx); apply(); await DRAW.load(); pictures(); try { await Promise.race([Promise.all([document.fonts.load('40px Shrikhand'), document.fonts.load('600 17px Gabarito')]), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
-    home(); tick();
+    home(); on = true; tick();
     const q = NET.tidy(new URLSearchParams(location.search).get('g')), g = store.get('game', null), o = new URLSearchParams(location.search).get('open'); let live = null; try { live = sessionStorage.getItem('taffy.live'); } catch (_) {}
     if (o) window.__openSaved(o);                                                              // the app opens the kept game from its own list
     else if (q.length === 5) { history.replaceState(null, '', location.pathname); if (g && g.gid === q) connect(g.road, g.gid, g.seat, { other: g.other }); else if (P.name) connect('online', q, 1); else { go('online', { code: q }); tip('Say who you are, then tap Join.', 3500); } }
@@ -357,6 +389,6 @@ const UI = (() => {
     return true;
   };
   start();
-  return { P, acts, get S() { return S; }, get net() { return net; }, get game() { return game; }, get where() { return where; }, get lesson() { return lesson; }, get page() { return page; }, sel: () => sel, step, fit, sit, home, teach, lessonStep, LESSON, deal };
+  return { P, acts, get S() { return S; }, get net() { return net; }, get game() { return game; }, get where() { return where; }, get lesson() { return lesson; }, get page() { return page; }, sel: () => sel, age(ms) { lively = Date.now() - ms; }, step, fit, sit, home, teach, lessonStep, LESSON, deal };
 })();
 window.__TP = { UI, E, BOT, DRAW, NET, SES, SFX };

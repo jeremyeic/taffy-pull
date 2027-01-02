@@ -105,7 +105,7 @@ const DRAW = (() => {
   function say(text, x, y, color, now, size = .5) { const edge = G.C * Math.max(1.1, text.length * size * .34); words = words.filter(w => Math.hypot(w.x - x, w.y - y) > G.C * .7).slice(-5); words.push({ text, x: clamp(x, edge, G.w - edge), y, color, t: now, size }); }
   // what just happened, from the engine. me: whose device this is (null when both share it)
   function event(e, now, me, s) {
-    if (!G) return; const C = G.C, p = e.p, mineUp = p === view ? 1 : -1;
+    if (!G) return; now -= slip; const C = G.C, p = e.p, mineUp = p === view ? 1 : -1;
     if (e.e === 'pop') {
       const [x, y] = at(e.i); crumbs(x, y, CRUMB[e.k] || '#fff', 5, now); if (e.lost) { crumbs(x, y, COL[1 - p], 8, now, .8); if (me === 1 - p) say('Lost it!', x, y, COCOA, now, .38); }
       const m = meters[p]; if (m && !calm) add({ fly: 1, x, y, sx: x, sy: y, tx: m.x + m.w * (.1 + .8 * Math.random()), ty: m.y + m.h / 2, r: C * .075, color: COL[p], t: now + Math.random() * 90, life: 430 + Math.random() * 140, bend: (Math.random() - .5) * C * 2.4 });
@@ -128,14 +128,16 @@ const DRAW = (() => {
     else if (e.e === 'shake') { jolt = 1.3; const [x, y] = xy(4.5, 3.5); say('Shake!', x, y, COCOA, now, .8); }
   }
   const born = new Map(); let barred = null;                          // someone swiped in the other player's rows: they light up
-  const bar = (p, now) => { barred = { p, t: now }; };
+  const bar = (p, now) => { barred = { p, t: now - slip }; };
   function reset() { bits = []; words = []; flights = []; rings = []; goo = null; jolt = 0; pend = [0, 0]; shown.clear(); born.clear(); used = null; winds = -1; }
 
   // ----- a frame -----
-  const shown = new Map(); let used = null, usedAt = new Float64Array(14), winds = -1, last = 0;
+  // slip: how long no pictures were drawn so far, in ms (ui.js): taken off the time in here, so what turns and breathes goes on from where it stood
+  // wink: the last picture has a face in it with its eyes shut
+  const shown = new Map(); let used = null, usedAt = new Float64Array(14), winds = -1, last = 0, slip = 0, wink = false;
   // o: {s, part, now, view, duo, sel: [id, id], fingers: [id, id], full: [bool, bool], hint: [idA, idB], winds, me, lit: ids to point at}
   function frame(o) {
-    if (!G) return; const { s, now } = o, C = G.C, dt = Math.min(60, now - last); last = now;
+    if (!G) return; const { s } = o, now = o.now - slip, C = G.C, dt = Math.min(60, now - last); last = now; wink = false;
     if (o.view !== view || rows !== (s ? E.zoneRows(s) : rows)) { view = o.view; if (s) rows = E.zoneRows(s); paint(); }
     X.setTransform(dpr, 0, 0, dpr, 0, 0); X.clearRect(0, 0, G.w, G.h); if (!s) return;
     if (jolt > .02 && !calm) { const j = jolt * C * .05; X.translate(Math.sin(now * .09) * j, Math.cos(now * .113) * j); jolt *= Math.exp(-dt / 70); } else jolt = 0;
@@ -224,7 +226,7 @@ const DRAW = (() => {
       for (const [c, lw] of [[CREAM, .2], [COL[q], .11]]) { X.strokeStyle = c; X.lineWidth = C * lw; X.beginPath(); X.moveTo(-C * .17, -C * .07); X.lineTo(0, C * .1); X.lineTo(C * .17, -C * .07); X.stroke(); } X.restore();
     }
     X.save(); X.translate(x, y); X.scale(sx, sy); X.drawImage(im, -z / 2, -z / 2, z, z);
-    const sel = o.sel[0] === id || o.sel[1] === id, m = moving || sel || s.st[i] === SWAP ? 'wow' : near > 7 ? 'grin' : 'calm', bl = !moving && (now + id * 811) % 3700 < 130, idle = calm ? 0 : Math.sin(now * .0007 + id * 2) * .7;
+    const sel = o.sel[0] === id || o.sel[1] === id, m = moving || sel || s.st[i] === SWAP ? 'wow' : near > 7 ? 'grin' : 'calm', bl = !moving && (now + id * 811) % 3700 < 130, idle = calm ? 0 : Math.sin(now * .0007 + id * 2) * .7; if (bl) wink = true;
     face(X, 0, k === GOLD ? C * .13 : C * .02, z * .8, m, G.side ? -dir : idle, G.side ? 0 : dir * .9, bl); X.restore();
   }
   // the pans: who is home, out of how many
@@ -287,7 +289,7 @@ const DRAW = (() => {
 
   // ----- the rope and the mallow on the title screen, a toy: pull it and let go -----
   function hero(g, w, h, now, st) {
-    const d = Math.min(3, window.devicePixelRatio || 1); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); const cy = h * .5, z = st.z || Math.min(h * .74, w * .42), x = w / 2 + st.x, y = cy + st.y;
+    const d = Math.min(3, window.devicePixelRatio || 1); now -= slip; wink = !st.held && now % 4100 < 140; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); const cy = h * .5, z = st.z || Math.min(h * .74, w * .42), x = w / 2 + st.x, y = cy + st.y;
     for (const p of [0, 1]) {
       const x0 = p ? w + 20 : -20, y0 = cy + (p ? -1 : 1) * h * .03, len = Math.hypot(x - x0, y - y0), wd = clamp(z * .34 * Math.sqrt((w / 2) / Math.max(60, len)), z * .12, z * .5), n = 48, cx = lerp(x0, x, .5), cyy = lerp(y0, y, .5) + h * .10 * clamp(1 - Math.abs(st.x) / (w * .3) * (p ? -Math.sign(st.x) : Math.sign(st.x)), .1, 1.6) + (calm ? 0 : Math.sin(now * .002 + p * 2) * 2);
       // the curve, with its length so far and which way is across
@@ -299,10 +301,10 @@ const DRAW = (() => {
 for (let m = -14; m <= 14; m++) { const o = m / 14, hi = .66 * Math.exp(-(((o + .38) / .2) ** 2)) + .12 * Math.exp(-(((o + .3) / .5) ** 2)), lo = .40 * o ** 4 + (o > 0 ? .22 * o * o : 0), q = o * (p ? -1 : 1); if (lo > .01) line(q, wd * .042, `rgba(84,10,34,${lo})`); if (hi > .01) line(q, wd * .042, `rgba(255,255,255,${hi})`); } g.restore();
     }
     const sq = clamp(st.vx * .012, -.16, .16), m = sprite('mallow', z * 1.3); if (!m) return; g.save(); g.translate(x, y); g.rotate(clamp(st.x / w * .5, -.3, .3)); g.scale(1 + Math.abs(sq), 1 - Math.abs(sq) * .7); g.drawImage(m, -z * .65, -z * .65, z * 1.3, z * 1.3);
-    face(g, 0, z * .02, z * 1.04, st.held ? 'wow' : Math.abs(st.vx) > 5 ? 'laugh' : 'calm', clamp(st.x / 40, -1, 1), 0, !st.held && now % 4100 < 140); g.restore();
+    face(g, 0, z * .02, z * 1.04, st.held ? 'wow' : Math.abs(st.vx) > 5 ? 'laugh' : 'calm', clamp(st.x / 40, -1, 1), 0, wink); g.restore();
   }
   const still = (name, size, draw) => { const c = canvas(size * 2, size * 2), g = c.getContext('2d'); g.scale(2, 2); g.imageSmoothingQuality = 'high'; const put = (n, z = size, dx = 0, dy = 0) => img[n] && g.drawImage(img[n], (size - z) / 2 + dx, (size - z) / 2 + dy, z, z); draw ? draw(g, put, size) : put(name); return c.toDataURL(); };
 
   return { load, mount, layout, place, outer, frame, event, bar, reset, pick, face, splat, hero, still, uv, xy, strand, COL, DEEP, PALE, FAR, PV, PH,
-    get G() { return G; }, set calm(v) { calm = v; }, get calm() { return calm; }, set meters(v) { meters = v; }, flight(goal, flip) { for (const f of flights) if (!f.goal) { f.goal = goal[f.p]; f.flip = flip && f.p !== view; } }, half: (x, y) => uv(x, y)[0] > 4.5, cellAt, get busy() { return flights.length > 0; } };
+    get G() { return G; }, set calm(v) { calm = v; }, get calm() { return calm; }, set meters(v) { meters = v; }, flight(goal, flip) { for (const f of flights) if (!f.goal) { f.goal = goal[f.p]; f.flip = flip && f.p !== view; } }, half: (x, y) => uv(x, y)[0] > 4.5, cellAt, get moving() { return flights.length + bits.length + rings.length + words.length > 0 || jolt > .02; }, get wink() { return wink; }, slip(ms) { slip += ms; } };
 })();

@@ -49,7 +49,7 @@ label.f{display:block;font-weight:700;font-size:15px;margin-bottom:6px}
 .bar.p0{color:var(--rasp2);--c:var(--rasp)}.bar.p1{color:var(--mint2);--c:var(--mint)}
 .arm{height:17px;border-radius:12px;background:rgba(122,66,46,.17);box-shadow:inset 0 1.5px 3px rgba(80,30,20,.28);overflow:hidden;position:relative}.arm>u{position:absolute;inset:0 auto 0 0;width:0;border-radius:12px;background:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,0) 45%,rgba(80,10,30,.28)),repeating-linear-gradient(-58deg,var(--c) 0 9px,#fff6ea 9px 14px);transition:width .16s ease-out}
 .bar.full .arm{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--c)}.bar.full .nm i{font-weight:700;opacity:1}.bar.nudge .arm{animation:nudge .3s}@keyframes nudge{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
-.bar.full .arm>u{animation:run .5s linear infinite}@keyframes run{to{background-position:0 0,16.5px 0}}
+.bar.full .arm>u{animation:run .5s linear infinite}#table.halt .arm>u{animation-play-state:paused}@keyframes run{to{background-position:0 0,16.5px 0}}
 .clock{font:400 25px/1 var(--shri);color:var(--cocoa);min-width:62px;text-align:center;padding-bottom:2px;font-variant-numeric:tabular-nums;flex:none}.clock.rush{color:var(--rasp)}
 .bar.turn{transform:rotate(180deg)}
 .side .bar{top:calc(var(--st) + 6px)!important;bottom:auto!important}.side .bar.mine{right:calc(50% + 42px)}.side .bar.them{left:calc(50% + 42px)}.side .bar.them{flex-direction:row-reverse}.side .bar.them .clock{position:fixed;left:50%;transform:translateX(-50%)}.side .bar.turn{transform:none}
